@@ -44,19 +44,6 @@ public final class PacketJson {
         }
     }
 
-    public static byte[] encodeBody(ProtocolInfo<?> protocol, Packet<?> packet) {
-        ByteBuf buffer = Unpooled.buffer();
-        try {
-            encode(protocol, buffer, packet);
-            VarInt.read(buffer);
-            byte[] body = new byte[buffer.readableBytes()];
-            buffer.readBytes(body);
-            return body;
-        } finally {
-            buffer.release();
-        }
-    }
-
     private static Packet<?> roundTrip(ProtocolInfo<?> protocol, Packet<?> packet) {
         ByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

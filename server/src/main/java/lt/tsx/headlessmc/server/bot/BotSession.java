@@ -1,11 +1,9 @@
 package lt.tsx.headlessmc.server.bot;
 
-import com.mojang.logging.LogUtils;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.Executor;
-import lt.tsx.headlessmc.api.Event;
+import java.util.function.Supplier;
 import lt.tsx.headlessmc.session.HandledSession;
 import lt.tsx.headlessmc.session.HandlerRegistry;
 import net.minecraft.core.RegistryAccess;
@@ -15,18 +13,30 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import org.slf4j.Logger;
+import net.minecraft.world.entity.player.Player;
 
 public final class BotSession extends HandledSession {
-    private static final Logger LOGGER = LogUtils.getLogger();
-    private static final Set<Class<?>> UNWRAP_TYPES = Set.of(ServerPlayer.class, ServerLevel.class, Connection.class, RegistryAccess.class, MinecraftServer.class);
     private final BotChannel channel;
     private final UUID id;
 
     BotSession(BotChannel channel, HandlerRegistry handlers) {
-        super(channel.name(), handlers);
+        super(channel.name(), handlers, channel.server(), channel.server()::isSameThread, unwraps(channel));
         this.channel = channel;
         this.id = UUIDUtil.createOfflinePlayerUUID(channel.name());
+    }
+
+    private static Map<Class<?>, Supplier<?>> unwraps(BotChannel channel) {
+        MinecraftServer server = channel.server();
+        UUID id = UUIDUtil.createOfflinePlayerUUID(channel.name());
+        Supplier<ServerPlayer> player = () -> server.getPlayerList().getPlayer(id);
+        return Map.of(
+            ServerPlayer.class, player,
+            Player.class, player,
+            ServerLevel.class, () -> Optional.ofNullable(player.get()).map(ServerPlayer::serverLevel).orElse(null),
+            Connection.class, channel::connection,
+            RegistryAccess.class, server::registryAccess,
+            MinecraftServer.class, () -> server
+        );
     }
 
     public UUID id() {
@@ -37,37 +47,6 @@ public final class BotSession extends HandledSession {
         ServerPlayer player = channel.server().getPlayerList().getPlayer(id);
         if (player == null) throw new IllegalStateException(name() + " is not in the player list");
         return player;
-    }
-
-    @Override
-    protected Set<Class<?>> unwrapTypes() {
-        return UNWRAP_TYPES;
-    }
-
-    @Override
-    protected Executor gameThread() {
-        return channel.server();
-    }
-
-    @Override
-    protected boolean onGameThread() {
-        return channel.server().isSameThread();
-    }
-
-    @Override
-    protected void listenerFailed(Event event, Throwable failure) {
-        LOGGER.error("{} listener failed on {}", name(), event.getClass().getSimpleName(), failure);
-    }
-
-    @Override
-    public <T> Optional<T> unwrap(Class<T> type) {
-        Object value = null;
-        if (type == ServerPlayer.class) value = channel.server().getPlayerList().getPlayer(id);
-        else if (type == ServerLevel.class) value = Optional.ofNullable(channel.server().getPlayerList().getPlayer(id)).map(ServerPlayer::serverLevel).orElse(null);
-        else if (type == Connection.class) value = channel.connection();
-        else if (type == RegistryAccess.class) value = channel.server().registryAccess();
-        else if (type == MinecraftServer.class) value = channel.server();
-        return Optional.ofNullable(value).map(type::cast);
     }
 
     boolean awaitingTeleportConfirmation() {

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -14,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import lt.tsx.headlessmc.api.Action;
 import lt.tsx.headlessmc.api.Event;
 import lt.tsx.headlessmc.api.Key;
@@ -56,35 +56,9 @@ class HandledSessionTest {
     }
 
     private final class TestSession extends HandledSession {
-        private final Set<Class<?>> unwrapTypes;
-
         TestSession(Set<Class<?>> unwrapTypes) {
-            super("test", registry());
-            this.unwrapTypes = unwrapTypes;
-        }
-
-        @Override
-        protected Set<Class<?>> unwrapTypes() {
-            return unwrapTypes;
-        }
-
-        @Override
-        protected java.util.concurrent.Executor gameThread() {
-            return game;
-        }
-
-        @Override
-        protected boolean onGameThread() {
-            return Thread.currentThread().getName().equals("test game thread");
-        }
-
-        @Override
-        protected void listenerFailed(Event event, Throwable failure) {
-        }
-
-        @Override
-        public <T> Optional<T> unwrap(Class<T> type) {
-            return Optional.empty();
+            super("test", registry(), game, () -> Thread.currentThread().getName().equals("test game thread"),
+                unwrapTypes.stream().collect(Collectors.toMap(type -> type, type -> () -> null)));
         }
     }
 

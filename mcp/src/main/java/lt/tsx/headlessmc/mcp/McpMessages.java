@@ -1,10 +1,16 @@
 package lt.tsx.headlessmc.mcp;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 final class McpMessages {
     static final List<String> PROTOCOL_VERSIONS = List.of("2025-11-25", "2025-06-18", "2025-03-26");
@@ -12,11 +18,13 @@ final class McpMessages {
     private static final int INVALID_PARAMS = -32602;
     private static final int INVALID_REQUEST = -32600;
 
-    private final McpToolCatalog tools;
+    private static final Logger LOGGER = LoggerFactory.getLogger(McpMessages.class);
+
+    private final Map<String, McpTool> tools = new LinkedHashMap<>();
     private final String serverVersion;
 
-    McpMessages(McpToolCatalog tools, String serverVersion) {
-        this.tools = tools;
+    McpMessages(List<McpTool> tools, String serverVersion) {
+        tools.forEach(tool -> this.tools.put(tool.name(), tool));
         this.serverVersion = serverVersion;
     }
 
@@ -49,8 +57,10 @@ final class McpMessages {
     }
 
     private JsonObject toolList() {
+        JsonArray list = new JsonArray();
+        tools.values().forEach(tool -> list.add(tool.toJson()));
         JsonObject result = new JsonObject();
-        result.add("tools", tools.list());
+        result.add("tools", list);
         return result;
     }
 
@@ -58,9 +68,22 @@ final class McpMessages {
         if (!params.has("name") || !params.get("name").isJsonPrimitive()) return done(error(id, INVALID_PARAMS, "tools/call needs a tool name"));
         String name = params.get("name").getAsString();
         JsonObject arguments = params.has("arguments") && params.get("arguments").isJsonObject() ? params.getAsJsonObject("arguments") : new JsonObject();
-        return tools.call(name, arguments)
-            .map(result -> result.thenApply(value -> Optional.of(result(id, value))))
-            .orElseGet(() -> done(error(id, INVALID_PARAMS, "unknown tool " + name)));
+        McpTool tool = tools.get(name);
+        if (tool == null) return done(error(id, INVALID_PARAMS, "unknown tool " + name));
+        CompletableFuture<ToolResult> called;
+        try {
+            called = tool.handler().call(new ToolArguments(arguments));
+        } catch (RuntimeException e) {
+            called = CompletableFuture.failedFuture(e);
+        }
+        return called.exceptionally(failure -> toolError(name, failure)).thenApply(value -> Optional.of(result(id, value.toJson())));
+    }
+
+    private static ToolResult toolError(String tool, Throwable failure) {
+        Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
+        if (cause instanceof ToolFailure || cause instanceof IllegalArgumentException) return ToolResult.error(cause.getMessage());
+        LOGGER.error("MCP tool {} failed", tool, cause);
+        return ToolResult.error(tool + " failed: " + cause + " (stack trace in the server log)");
     }
 
     private static CompletableFuture<Optional<JsonObject>> done(JsonObject answer) {

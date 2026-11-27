@@ -20,10 +20,6 @@ public final class EventRing<T> {
         written = index + 1;
     }
 
-    public long written() {
-        return written;
-    }
-
     @SuppressWarnings("unchecked")
     public Page<T> read(long since, int limit) {
         long end = written;

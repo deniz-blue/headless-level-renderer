@@ -1,0 +1,8 @@
+dependencies {
+    implementation project(':session')
+    implementation project(':mcp')
+    implementation project(':chat')
+    implementation project(':render')
+    compileOnly project(':client')
+    compileOnly project(':server')
+}

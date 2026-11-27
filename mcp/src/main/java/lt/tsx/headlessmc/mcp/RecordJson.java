@@ -11,7 +11,6 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
@@ -101,12 +100,6 @@ public final class RecordJson {
         }
         if (raw == JsonElement.class) return json;
         if (raw == Optional.class) return Optional.of(fromJson(json, typeArgument(type)));
-        if (raw == List.class) {
-            if (!json.isJsonArray()) throw new ToolFailure(json + " is not an array");
-            List<Object> list = new ArrayList<>();
-            json.getAsJsonArray().forEach(element -> list.add(fromJson(element, typeArgument(type))));
-            return List.copyOf(list);
-        }
         if (raw.isRecord()) return recordFromJson(json, raw);
         throw new ToolFailure("tool arguments cannot hold a " + raw.getSimpleName());
     }
@@ -156,10 +149,7 @@ public final class RecordJson {
             schema.add("enum", values);
         } else if (raw == JsonObject.class) schema.addProperty("type", "object");
         else if (raw == Optional.class) return schema(typeArgument(type), description);
-        else if (raw == List.class) {
-            schema.addProperty("type", "array");
-            schema.add("items", schema(typeArgument(type), null));
-        } else if (raw.isRecord()) schema = recordSchema(raw);
+        else if (raw.isRecord()) schema = recordSchema(raw);
         if (description == null && raw.getAnnotation(Description.class) != null) description = raw.getAnnotation(Description.class).value();
         if (description != null) schema.addProperty("description", description);
         return schema;

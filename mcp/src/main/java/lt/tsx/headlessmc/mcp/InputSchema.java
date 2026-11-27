@@ -48,10 +48,6 @@ public final class InputSchema {
         return schema;
     }
 
-    public static JsonObject bool(String description) {
-        return typed("boolean", description);
-    }
-
     public static JsonObject oneOf(String description, List<String> values) {
         JsonObject schema = string(description);
         JsonArray allowed = new JsonArray();

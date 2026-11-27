@@ -1,5 +1,6 @@
 package lt.tsx.headlessmc.server.bot;
 
+import java.net.SocketAddress;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -8,6 +9,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import lt.tsx.headlessmc.session.HandlerRegistry;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.login.ServerboundHelloPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -17,6 +21,7 @@ public final class Bots {
     private static final int MAX_NAME_LENGTH = 16;
     private static final Map<String, BotSession> BY_NAME = new ConcurrentHashMap<>();
     private static final Map<BotSession, CompletableFuture<BotSession>> AWAITING_TELEPORT = new ConcurrentHashMap<>();
+    private static SocketAddress memoryChannel;
 
     private Bots() {
     }
@@ -25,7 +30,11 @@ public final class Bots {
         if (!server.isSameThread()) return server.submit(() -> spawn(server, name, position, handlers)).thenCompose(future -> future);
         if (name.isEmpty() || name.length() > MAX_NAME_LENGTH) return CompletableFuture.failedFuture(new IllegalArgumentException("a bot name has 1 to " + MAX_NAME_LENGTH + " characters: " + name));
         if (BY_NAME.containsKey(name)) return CompletableFuture.failedFuture(new IllegalArgumentException("there is already a bot named " + name));
-        BotChannel channel = BotLogin.start(server, name);
+        if (memoryChannel == null) memoryChannel = server.getConnection().startMemoryChannel();
+        Connection connection = Connection.connectToLocalServer(memoryChannel);
+        BotChannel channel = new BotChannel(server, name, connection);
+        connection.initiateServerboundPlayConnection("localhost", 0, new LoginPhaseListener(channel));
+        connection.send(new ServerboundHelloPacket(name, UUIDUtil.createOfflinePlayerUUID(name)));
         BotSession bot = new BotSession(channel, handlers);
         BY_NAME.put(name, bot);
         CompletableFuture<BotSession> spawned = new CompletableFuture<>();
@@ -80,8 +89,7 @@ public final class Bots {
     private static void failStalledSpawn(BotSession bot, CompletableFuture<BotSession> spawned) {
         if (spawned.isDone()) return;
         AWAITING_TELEPORT.remove(bot);
-        String stall = LoginStall.describe(bot.channel(), LOGIN_TIMEOUT_SECONDS);
         remove(bot);
-        spawned.completeExceptionally(new IllegalStateException(stall));
+        spawned.completeExceptionally(new IllegalStateException(bot.name() + ": login did not finish within " + LOGIN_TIMEOUT_SECONDS + " s"));
     }
 }

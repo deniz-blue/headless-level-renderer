@@ -59,7 +59,6 @@ final class PlayPhaseListener implements InvocationHandler {
             bundle.subPackets().forEach(this::handle);
             return null;
         }
-        channel.noteReceived(packet);
         channel.reply(packet);
         if (packet instanceof ClientboundLoginPacket) channel.markLoggedIn();
         if (packet instanceof ClientboundDisconnectPacket disconnect) channel.connection().disconnect(disconnect.reason());

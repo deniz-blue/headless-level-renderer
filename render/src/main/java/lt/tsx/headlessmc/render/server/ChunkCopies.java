@@ -66,14 +66,7 @@ public final class ChunkCopies {
     }
 
     ChunkSectionsLevel view(ChunkPos center, int radiusInChunks) {
-        Long2ObjectOpenHashMap<PalettedContainer<BlockState>[]> sections = new Long2ObjectOpenHashMap<>();
-        sections.defaultReturnValue(ChunkSectionsLevel.emptySections());
-        for (int x = center.x - radiusInChunks; x <= center.x + radiusInChunks; x++) {
-            for (int z = center.z - radiusInChunks; z <= center.z + radiusInChunks; z++) {
-                sections.put(ChunkPos.asLong(x, z), chunks.get(ChunkPos.asLong(x, z)).sections.join());
-            }
-        }
-        return new ChunkSectionsLevel(chunk -> sections.get(chunk.toLong()));
+        return ChunkSectionsLevel.around(center, radiusInChunks, chunk -> chunks.get(chunk.toLong()).sections.join());
     }
 
     private boolean refresh(int x, int z) {
@@ -95,23 +88,16 @@ public final class ChunkCopies {
     }
 
     private static CompletableFuture<PalettedContainer<BlockState>[]> copyAll(LevelChunk chunk) {
-        PalettedContainer<BlockState>[] sections = ChunkSectionsLevel.emptySections();
-        LevelChunkSection[] source = chunk.getSections();
-        for (int i = 0; i < source.length && i < sections.length; i++) sections[i] = copy(source[i]);
-        return CompletableFuture.completedFuture(sections);
+        return CompletableFuture.completedFuture(ChunkSectionsLevel.copySections(chunk));
     }
 
     private static PalettedContainer<BlockState>[] copyChanged(LevelChunk chunk, PalettedContainer<BlockState>[] previous, long changedSections) {
         PalettedContainer<BlockState>[] sections = previous.clone();
         LevelChunkSection[] source = chunk.getSections();
         for (int i = 0; i < source.length && i < sections.length; i++) {
-            if ((changedSections & 1L << i) != 0) sections[i] = copy(source[i]);
+            if ((changedSections & 1L << i) != 0) sections[i] = ChunkSectionsLevel.copySection(source[i]);
         }
         return sections;
-    }
-
-    private static PalettedContainer<BlockState> copy(LevelChunkSection section) {
-        return section.hasOnlyAir() ? null : section.getStates().copy();
     }
 
     private CompletableFuture<PalettedContainer<BlockState>[]> readSaved(ChunkPos chunk) {

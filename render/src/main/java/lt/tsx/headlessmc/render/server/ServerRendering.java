@@ -6,14 +6,12 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 @Mod(value = "headlessmc", dist = Dist.DEDICATED_SERVER)
 public final class ServerRendering {
     public ServerRendering(IEventBus modBus) {
         modBus.addListener(RegisterClientExtensionsEvent.class, ServerRendering::registerNeoForgeFluidTextures);
-        NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> LevelPictureCommand.register(event.getDispatcher(), PictureQueue.SERVER));
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> PictureQueue.SERVER.tick());
     }
 

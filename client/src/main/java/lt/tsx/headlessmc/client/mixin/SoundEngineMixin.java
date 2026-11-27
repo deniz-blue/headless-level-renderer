@@ -1,6 +1,5 @@
 package lt.tsx.headlessmc.client.mixin;
 
-import lt.tsx.headlessmc.client.SoundCapture;
 import net.minecraft.client.sounds.SoundEngine;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -11,8 +10,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(SoundEngine.class)
 abstract class SoundEngineMixin {
     @Inject(method = "loadLibrary", at = @At("HEAD"), cancellable = true)
-    private void startOnlyIntoSoundCapture(CallbackInfo callback) {
-        if (!SoundCapture.isStarted()) callback.cancel();
+    private void neverLoadSoundLibrary(CallbackInfo callback) {
+        callback.cancel();
     }
 
     @Inject(method = "shouldChangeDevice", at = @At("HEAD"), cancellable = true)

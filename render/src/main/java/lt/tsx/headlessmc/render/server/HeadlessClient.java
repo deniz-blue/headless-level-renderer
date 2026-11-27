@@ -2,6 +2,7 @@ package lt.tsx.headlessmc.render.server;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
+import lt.tsx.headlessmc.render.SurfacelessGlContext;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import java.io.IOException;
 import java.lang.reflect.Field;

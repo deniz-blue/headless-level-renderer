@@ -7,7 +7,7 @@ modId = "headlessmc"
 version = "${file.jarVersion}"
 displayName = "HeadlessMC"
 displayTest = "IGNORE_ALL_VERSION"
-description = "Renders a saved level to pixels and captures sound on the client."
+description = "A windowless client: joins offline-mode servers as a session."
 authors = "deniz.blue"
 
 [[dependencies.headlessmc]]
@@ -18,10 +18,10 @@ ordering = "NONE"
 side = "BOTH"
 
 [[accessTransformers]]
-file = "META-INF/headlessmc-render.cfg"
+file = "META-INF/headlessmc-packets.cfg"
 
 [[accessTransformers]]
-file = "META-INF/headlessmc-client.cfg"
+file = "META-INF/headlessmc-render.cfg"
 
 [[mixins]]
 config = "headlessmc-render.mixins.json"

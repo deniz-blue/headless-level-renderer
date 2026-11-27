@@ -17,8 +17,12 @@ import net.minecraft.network.protocol.login.ClientboundLoginCompressionPacket;
 import net.minecraft.network.protocol.login.ClientboundLoginDisconnectPacket;
 import net.minecraft.network.protocol.login.ServerboundCustomQueryAnswerPacket;
 import net.minecraft.network.protocol.login.ServerboundLoginAcknowledgedPacket;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.ChatVisiblity;
 
 final class LoginPhaseListener implements ClientLoginPacketListener {
+    private static final ClientInformation VIEW_DISTANCE_2 = new ClientInformation("en_us", 2, ChatVisiblity.FULL, true, 0, HumanoidArm.RIGHT, false, true);
     private final BotChannel channel;
 
     LoginPhaseListener(BotChannel channel) {
@@ -27,40 +31,35 @@ final class LoginPhaseListener implements ClientLoginPacketListener {
 
     @Override
     public void handleHello(ClientboundHelloPacket packet) {
-        channel.noteReceived(packet);
         channel.connection().disconnect(Component.literal("the server asked a bot for encryption"));
     }
 
     @Override
     public void handleGameProfile(ClientboundGameProfilePacket packet) {
-        channel.noteReceived(packet);
         channel.connection().setupInboundProtocol(ConfigurationProtocols.CLIENTBOUND, new ConfigurationPhaseListener(channel));
         channel.connection().send(ServerboundLoginAcknowledgedPacket.INSTANCE);
         channel.connection().setupOutboundProtocol(ConfigurationProtocols.SERVERBOUND);
         channel.connection().send(new ServerboundCustomPayloadPacket(new BrandPayload("headlessmc")));
-        channel.connection().send(new ServerboundClientInformationPacket(BotClientInformation.VIEW_DISTANCE_2));
+        channel.connection().send(new ServerboundClientInformationPacket(VIEW_DISTANCE_2));
     }
 
     @Override
     public void handleDisconnect(ClientboundLoginDisconnectPacket packet) {
-        channel.noteReceived(packet);
         channel.connection().disconnect(packet.getReason());
     }
 
     @Override
     public void handleCompression(ClientboundLoginCompressionPacket packet) {
-        channel.noteReceived(packet);
     }
 
     @Override
     public void handleCustomQuery(ClientboundCustomQueryPacket packet) {
-        channel.noteReceived(packet);
         channel.connection().send(new ServerboundCustomQueryAnswerPacket(packet.transactionId(), null));
     }
 
     @Override
     public void handleRequestCookie(ClientboundCookieRequestPacket packet) {
-        channel.handle(packet);
+        channel.reply(packet);
     }
 
     @Override

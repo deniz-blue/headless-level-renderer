@@ -4,12 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -31,23 +25,20 @@ import lt.tsx.headlessmc.api.Registered;
 import lt.tsx.headlessmc.api.Session;
 
 public final class SessionTools {
-    public static final String SESSION_ARGUMENT = "session";
+    private static final String SESSION_ARGUMENT = "session";
     private static final int EVENTS_PER_SESSION = 2048;
     private static final int MAX_EVENT_CHARACTERS = 8192;
     private static final int MAX_EVENTS_PER_READ = 500;
     private static final int DEFAULT_EVENTS_PER_READ = 100;
-    private static final DateTimeFormatter FILE_NAME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
 
     private final SessionDirectory sessions;
     private final Registered registered;
-    private final Path imageFolder;
     private final Map<Session, EventRing<String>> events = Collections.synchronizedMap(new WeakHashMap<>());
     private final ExecutorService reads = Executors.newVirtualThreadPerTaskExecutor();
 
-    public SessionTools(SessionDirectory sessions, Registered registered, Path imageFolder) {
+    public SessionTools(SessionDirectory sessions, Registered registered) {
         this.sessions = sessions;
         this.registered = registered;
-        this.imageFolder = imageFolder;
     }
 
     public List<McpTool> tools() {
@@ -59,10 +50,12 @@ public final class SessionTools {
             tools.add(new McpTool("read_" + snakeCase(key.getSimpleName()), description(key), schemaWithSession(key), arguments -> read(key, arguments)));
         }
         tools.add(new McpTool("read_events", eventsDescription(), eventsSchema(), this::readEvents));
+        tools.add(new McpTool("list_sessions", "Every session with the actions, reads and events it supports.", InputSchema.object().build(),
+            arguments -> CompletableFuture.completedFuture(ToolResult.text(listSessions().toString()))));
         return tools;
     }
 
-    public Session session(ToolArguments arguments) {
+    private Session session(ToolArguments arguments) {
         String name = arguments.string(SESSION_ARGUMENT);
         Session session = sessions.find(name).orElseThrow(() -> new ToolFailure("no session named " + name + "; sessions: " + sessions.names()));
         events.computeIfAbsent(session, this::recordEvents);
@@ -84,17 +77,23 @@ public final class SessionTools {
     private ToolResult result(Object value) {
         if (value == null) return ToolResult.text("done");
         if (value instanceof Image image) {
-            byte[] png = PngEncoding.encode(image);
-            Path file = imageFolder.resolve(LocalDateTime.now().format(FILE_NAME) + ".png").toAbsolutePath();
-            try {
-                Files.createDirectories(imageFolder);
-                Files.write(file, png);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-            return ToolResult.pngWithText(png, image.width() + "x" + image.height() + ", saved as " + file);
+            return ToolResult.pngWithText(PngEncoding.encode(image), image.width() + "x" + image.height());
         }
         return ToolResult.text(RecordJson.toJson(value).toString());
+    }
+
+    private JsonArray listSessions() {
+        JsonArray list = new JsonArray();
+        for (String name : sessions.names()) {
+            Registered supported = sessions.find(name).orElseThrow().registered();
+            JsonObject entry = new JsonObject();
+            entry.addProperty("name", name);
+            entry.add("actions", RecordJson.toJson(sorted(supported.actions()).stream().map(Class::getSimpleName).toList()));
+            entry.add("keys", RecordJson.toJson(sorted(supported.keys()).stream().map(Class::getSimpleName).toList()));
+            entry.add("events", RecordJson.toJson(sorted(supported.events()).stream().map(Class::getSimpleName).toList()));
+            list.add(entry);
+        }
+        return list;
     }
 
     private CompletableFuture<ToolResult> readEvents(ToolArguments arguments) {
@@ -154,8 +153,8 @@ public final class SessionTools {
         return schema;
     }
 
-    public static JsonObject sessionSchema() {
-        return InputSchema.string("session name: a bot name, or a dimension id such as minecraft:overworld");
+    private static JsonObject sessionSchema() {
+        return InputSchema.string("session name, as list_sessions shows it");
     }
 
     private JsonObject eventsSchema() {

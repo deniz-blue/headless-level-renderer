@@ -11,7 +11,6 @@ final class BotChannel {
     private final String name;
     private final Connection connection;
     private final CompletableFuture<Void> loggedIn = new CompletableFuture<>();
-    private volatile String lastClientboundPacketType = "none";
 
     BotChannel(MinecraftServer server, String name, Connection connection) {
         this.server = server;
@@ -35,21 +34,8 @@ final class BotChannel {
         return loggedIn;
     }
 
-    String lastClientboundPacketType() {
-        return lastClientboundPacketType;
-    }
-
-    void noteReceived(Packet<?> packet) {
-        lastClientboundPacketType = packet.type().id().getPath();
-    }
-
     void reply(Packet<?> clientbound) {
         RequiredReplies.replyTo(clientbound).ifPresent(connection::send);
-    }
-
-    void handle(Packet<?> clientbound) {
-        noteReceived(clientbound);
-        reply(clientbound);
     }
 
     void markLoggedIn() {

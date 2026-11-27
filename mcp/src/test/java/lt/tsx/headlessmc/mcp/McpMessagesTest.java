@@ -17,7 +17,7 @@ class McpMessagesTest {
     private static final McpTool BROKEN = new McpTool("broken", "always throws", InputSchema.object().build(), arguments -> {
         throw new IllegalStateException("internal detail");
     });
-    private final McpMessages messages = new McpMessages(new McpToolCatalog(List.of(ECHO, BROKEN)), "test");
+    private final McpMessages messages = new McpMessages(List.of(ECHO, BROKEN), "test");
 
     private Optional<JsonObject> answer(String message) {
         return messages.answer(JsonParser.parseString(message).getAsJsonObject()).join();

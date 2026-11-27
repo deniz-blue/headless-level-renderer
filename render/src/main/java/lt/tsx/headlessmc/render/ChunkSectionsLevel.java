@@ -18,6 +18,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
@@ -33,11 +35,22 @@ public class ChunkSectionsLevel implements BlockAndTintGetter {
     private static final int PLAINS_FOLIAGE = 0x77AB2F;
     private static final int PLAINS_WATER = 0x3F76E4;
 
-    private final Function<ChunkPos, PalettedContainer<BlockState>[]> readChunkSections;
-    private final Long2ObjectOpenHashMap<PalettedContainer<BlockState>[]> chunks = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<PalettedContainer<BlockState>[]> chunks;
 
-    public ChunkSectionsLevel(Function<ChunkPos, PalettedContainer<BlockState>[]> readChunkSections) {
-        this.readChunkSections = readChunkSections;
+    private ChunkSectionsLevel(Long2ObjectOpenHashMap<PalettedContainer<BlockState>[]> chunks) {
+        this.chunks = chunks;
+    }
+
+    public static ChunkSectionsLevel around(ChunkPos center, int radiusInChunks, Function<ChunkPos, PalettedContainer<BlockState>[]> sectionsOf) {
+        Long2ObjectOpenHashMap<PalettedContainer<BlockState>[]> chunks = new Long2ObjectOpenHashMap<>();
+        chunks.defaultReturnValue(emptySections());
+        for (int x = center.x - radiusInChunks; x <= center.x + radiusInChunks; x++) {
+            for (int z = center.z - radiusInChunks; z <= center.z + radiusInChunks; z++) {
+                PalettedContainer<BlockState>[] sections = sectionsOf.apply(new ChunkPos(x, z));
+                if (sections != null) chunks.put(ChunkPos.asLong(x, z), sections);
+            }
+        }
+        return new ChunkSectionsLevel(chunks);
     }
 
     @Override
@@ -111,13 +124,24 @@ public class ChunkSectionsLevel implements BlockAndTintGetter {
         return OVERWORLD_HEIGHT;
     }
 
-    public synchronized PalettedContainer<BlockState>[] chunkSections(int chunkX, int chunkZ) {
-        return chunks.computeIfAbsent(ChunkPos.asLong(chunkX, chunkZ), (long key) -> readChunkSections.apply(new ChunkPos(chunkX, chunkZ)));
+    public PalettedContainer<BlockState>[] chunkSections(int chunkX, int chunkZ) {
+        return chunks.get(ChunkPos.asLong(chunkX, chunkZ));
     }
 
     @SuppressWarnings("unchecked")
     public static PalettedContainer<BlockState>[] emptySections() {
         return new PalettedContainer[OVERWORLD_HEIGHT / SectionPos.SECTION_SIZE];
+    }
+
+    public static PalettedContainer<BlockState>[] copySections(LevelChunk chunk) {
+        PalettedContainer<BlockState>[] sections = emptySections();
+        LevelChunkSection[] source = chunk.getSections();
+        for (int i = 0; i < source.length && i < sections.length; i++) sections[i] = copySection(source[i]);
+        return sections;
+    }
+
+    public static @Nullable PalettedContainer<BlockState> copySection(LevelChunkSection section) {
+        return section.hasOnlyAir() ? null : section.getStates().copy();
     }
 
     public static PalettedContainer<BlockState>[] sectionsFromNbt(@Nullable CompoundTag chunk) {

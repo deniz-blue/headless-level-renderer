@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lt.tsx.headlessmc.api.Description;
@@ -18,7 +17,7 @@ class RecordJsonTest {
     record Camera(double x, float yaw) {
     }
 
-    record Request(@Description("who") String name, int count, Optional<Camera> camera, Hand hand, byte[] body, JsonObject fields, List<String> tags) {
+    record Request(@Description("who") String name, int count, Optional<Camera> camera, Hand hand, byte[] body, JsonObject fields) {
     }
 
     record Received(String text, Optional<UUID> sender) {
@@ -27,31 +26,29 @@ class RecordJsonTest {
     @Test
     void schemaFollowsRecordComponents() {
         JsonObject schema = RecordJson.recordSchema(Request.class);
-        assertEquals(JsonParser.parseString("[\"name\",\"count\",\"hand\",\"body\",\"fields\",\"tags\"]"), schema.get("required"));
+        assertEquals(JsonParser.parseString("[\"name\",\"count\",\"hand\",\"body\",\"fields\"]"), schema.get("required"));
         JsonObject properties = schema.getAsJsonObject("properties");
         assertEquals("who", properties.getAsJsonObject("name").get("description").getAsString());
         assertEquals("integer", properties.getAsJsonObject("count").get("type").getAsString());
         assertEquals(JsonParser.parseString("[\"MAIN_HAND\",\"OFF_HAND\"]"), properties.getAsJsonObject("hand").get("enum"));
         assertEquals("object", properties.getAsJsonObject("camera").get("type").getAsString());
         assertEquals("base64", properties.getAsJsonObject("body").get("contentEncoding").getAsString());
-        assertEquals("array", properties.getAsJsonObject("tags").get("type").getAsString());
     }
 
     @Test
     void argumentsBuildTheRecord() {
         Request request = (Request) RecordJson.recordFromJson(JsonParser.parseString(
-            "{\"name\":\"a\",\"count\":2,\"camera\":{\"x\":1.5,\"yaw\":90},\"hand\":\"OFF_HAND\",\"body\":\"AQI=\",\"fields\":{\"k\":1},\"tags\":[\"t\"]}"), Request.class);
+            "{\"name\":\"a\",\"count\":2,\"camera\":{\"x\":1.5,\"yaw\":90},\"hand\":\"OFF_HAND\",\"body\":\"AQI=\",\"fields\":{\"k\":1}}"), Request.class);
         assertEquals(2, request.count());
         assertEquals(Optional.of(new Camera(1.5, 90.0F)), request.camera());
         assertEquals(Hand.OFF_HAND, request.hand());
         assertArrayEquals(new byte[] {1, 2}, request.body());
-        assertEquals(List.of("t"), request.tags());
     }
 
     @Test
     void missingOptionalIsEmptyButMissingRequiredFails() {
         Request request = (Request) RecordJson.recordFromJson(JsonParser.parseString(
-            "{\"name\":\"a\",\"count\":2,\"hand\":\"MAIN_HAND\",\"body\":\"\",\"fields\":{},\"tags\":[]}"), Request.class);
+            "{\"name\":\"a\",\"count\":2,\"hand\":\"MAIN_HAND\",\"body\":\"\",\"fields\":{}}"), Request.class);
         assertEquals(Optional.empty(), request.camera());
         ToolFailure failure = assertThrows(ToolFailure.class, () -> RecordJson.recordFromJson(JsonParser.parseString("{\"name\":\"a\"}"), Request.class));
         assertEquals("count is required", failure.getMessage());
@@ -62,7 +59,7 @@ class RecordJsonTest {
         assertThrows(ToolFailure.class, () -> RecordJson.recordFromJson(JsonParser.parseString("{\"x\":1.5,\"yaw\":1,\"z\":2}"), Camera.class));
         assertThrows(ToolFailure.class, () -> RecordJson.recordFromJson(JsonParser.parseString("{\"x\":\"far\",\"yaw\":1}"), Camera.class));
         assertThrows(ToolFailure.class, () -> RecordJson.recordFromJson(JsonParser.parseString(
-            "{\"name\":\"a\",\"count\":2.5,\"hand\":\"MAIN_HAND\",\"body\":\"\",\"fields\":{},\"tags\":[]}"), Request.class));
+            "{\"name\":\"a\",\"count\":2.5,\"hand\":\"MAIN_HAND\",\"body\":\"\",\"fields\":{}}"), Request.class));
     }
 
     @Test

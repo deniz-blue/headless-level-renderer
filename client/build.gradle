@@ -1,36 +1,30 @@
-evaluationDependsOn(':render')
-
-sourceSets {
-    devRun {
-        compileClasspath += main.output + main.compileClasspath
-        runtimeClasspath += main.output + main.runtimeClasspath
-    }
+for (String module : ['api', 'session', 'mcp', 'packets', 'chat', 'render', 'tests']) {
+    evaluationDependsOn(":$module")
 }
 
 dependencies {
     implementation project(':session')
+    implementation project(':mcp')
+    implementation project(':chat')
     implementation project(':render')
 }
 
 neoForge {
-    addModdingDependenciesTo sourceSets.devRun
     runs {
         client {
             client()
-            sourceSet = sourceSets.devRun
-            systemProperty 'headlessmc.save', providers.gradleProperty('save').getOrElse('')
-            systemProperty 'headlessmc.camera', providers.gradleProperty('camera').getOrElse('')
-            systemProperty 'headlessmc.out', providers.gradleProperty('out').getOrElse('')
-            systemProperty 'headlessmc.soundOut', providers.gradleProperty('soundOut').getOrElse('')
+            jvmArgument '-Xmx2G'
+            if (providers.gradleProperty('contractChecksFloor').present) systemProperty 'headlessmc.contractChecksFloor', providers.gradleProperty('contractChecksFloor').get()
+            if (providers.gradleProperty('username').present) programArguments.addAll '--username', providers.gradleProperty('username').get()
+            if (providers.gradleProperty('join').present) programArguments.addAll '--quickPlayMultiplayer', providers.gradleProperty('join').get()
         }
     }
     mods {
         headlessmc {
-            sourceSet project(':api').sourceSets.main
-            sourceSet project(':session').sourceSets.main
-            sourceSet project(':render').sourceSets.main
+            for (String module : ['api', 'session', 'mcp', 'packets', 'chat', 'render', 'tests']) {
+                sourceSet project(":$module").sourceSets.main
+            }
             sourceSet sourceSets.main
-            sourceSet sourceSets.devRun
         }
     }
 }
