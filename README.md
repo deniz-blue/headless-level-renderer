@@ -99,6 +99,7 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
 - GameTests, contract checks included: start the `serverBot` run and run `/test runall`
 - Contract checks on the client, offline mode on 127.0.0.1 only
   - server: copy a world into `server/run-bot/NAME`, set `level-name=NAME` in `server/run-bot/server.properties` (keep `online-mode=false`, `server-ip=127.0.0.1`), `./gradlew :server:runServerBot`
+  - `serverBot` copies `server/defaultconfigs` (no LAN advertising, no Sable UDP) into `server/run-bot/defaultconfigs`; NeoForge takes a file from there only when `server/run-bot/config` has none
   - on its console: `setblock X Y Z stone`, `setblock X Y Z+2 stone`, `setworldspawn X Y+1 Z`, `gamerule spawnRadius 0`, `defaultgamemode creative` (with an empty `ops.json` there is no spawn protection)
   - client folder: `earlyWindowControl = false` in `client/run/config/fml.toml`, `soundCategory_master:0.0` in `client/run/options.txt`
   - client: `env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=$(mktemp -d) ALSOFT_DRIVERS=null ./gradlew --no-daemon :client:runClient -Pusername=NAME -Pjoin=127.0.0.1:PORT -PcontractChecksFloor=X,Y,Z+2`

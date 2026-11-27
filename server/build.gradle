@@ -13,6 +13,15 @@ dependencies {
     additionalRuntimeClasspath 'com.ibm.icu:icu4j:73.2'
 }
 
+def copyServerBotDefaultConfigs = tasks.register('copyServerBotDefaultConfigs', Copy) {
+    from 'defaultconfigs'
+    into 'run-bot/defaultconfigs'
+}
+
+tasks.named { it == 'prepareServerBotRun' }.configureEach {
+    dependsOn copyServerBotDefaultConfigs
+}
+
 neoForge {
     runs {
         serverBot {
