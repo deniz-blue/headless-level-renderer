@@ -13,6 +13,8 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -26,26 +28,30 @@ import lt.tsx.headlessmc.api.Image;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.joml.Quaternionf;
-import org.lwjgl.opengl.GL11;
 
 final class LevelViewRenderer implements AutoCloseable {
     private static final float NEAR_PLANE = 0.05F;
-    private static final int LIGHTMAP_SAMPLER = 2;
     private static final float RENDER_DISTANCE = LevelView.DISTANCE_IN_CHUNKS * 16.0F;
     private static final double RESORT_AFTER_BLOCKS = 1.0;
     private static final int RESORTED_SECTIONS = 15;
@@ -59,7 +65,6 @@ final class LevelViewRenderer implements AutoCloseable {
     };
 
     private final TextureTarget target;
-    private final DynamicTexture lightmap;
     private final ByteBufferBuilder skyVertices = new ByteBufferBuilder(1024);
     private final ByteBufferBuilder sortedIndices = new ByteBufferBuilder(RenderType.translucent().bufferSize());
     private final Long2ObjectMap<UploadedSection> sections = new Long2ObjectOpenHashMap<>();
@@ -75,10 +80,6 @@ final class LevelViewRenderer implements AutoCloseable {
     LevelViewRenderer(int width, int height) {
         RenderSystem.assertOnRenderThread();
         target = new TextureTarget(width, height, true, Minecraft.ON_OSX);
-        lightmap = new DynamicTexture(LevelLighting.LIGHT_LEVELS, LevelLighting.LIGHT_LEVELS, false);
-        lightmap.bind();
-        RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-        RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
     }
 
     static Matrix4f projection(int width, int height) {
@@ -134,7 +135,7 @@ final class LevelViewRenderer implements AutoCloseable {
         });
     }
 
-    void draw(Camera camera, LevelLighting lighting, LevelSky sky, Consumer<Image> receiver) {
+    void draw(Camera camera, LevelLighting lighting, LevelSky sky, Level level, EntitiesInView entities, Consumer<Image> receiver) {
         RenderSystem.assertOnRenderThread();
         writeLightmap(lighting);
         Matrix4f projection = projection(target.width, target.height);
@@ -155,6 +156,7 @@ final class LevelViewRenderer implements AutoCloseable {
         RenderSystem.enableCull();
         Comparator<UploadedSection> nearestFirst = Comparator.comparingDouble(section -> section.pos().center().distToCenterSqr(eye));
         for (RenderType layer : RenderType.chunkBufferLayers()) {
+            if (layer == RenderType.translucent()) drawEntities(camera, lighting, level, entities, frustum, modelView);
             visible.sort(layer == RenderType.translucent() ? nearestFirst.reversed() : nearestFirst);
             drawLayer(layer, visible, eye, modelView, projection);
         }
@@ -174,7 +176,6 @@ final class LevelViewRenderer implements AutoCloseable {
         sections.clear();
         sortedIndices.close();
         skyVertices.close();
-        lightmap.close();
         target.destroyBuffers();
     }
 
@@ -193,6 +194,48 @@ final class LevelViewRenderer implements AutoCloseable {
                 buffer.uploadIndexBuffer(indices);
             });
         VertexBuffer.unbind();
+    }
+
+    private static void drawEntities(Camera camera, LevelLighting lighting, Level level, EntitiesInView entities, Frustum frustum, Matrix4f modelView) {
+        if (entities.isEmpty()) return;
+        Minecraft minecraft = Minecraft.getInstance();
+        ViewCamera viewCamera = new ViewCamera(camera);
+        EntityRenderDispatcher entityRenderers = minecraft.getEntityRenderDispatcher();
+        BlockEntityRenderDispatcher blockEntityRenderers = minecraft.getBlockEntityRenderDispatcher();
+        entityRenderers.prepare(level, viewCamera, null);
+        blockEntityRenderers.prepare(level, viewCamera, null);
+        if (lighting.constantAmbientLight()) Lighting.setupNetherLevel();
+        else Lighting.setupLevel();
+        Matrix4fStack view = RenderSystem.getModelViewStack();
+        view.pushMatrix();
+        view.set(modelView);
+        RenderSystem.applyModelViewMatrix();
+        MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
+        PoseStack pose = new PoseStack();
+        float partialTick = entities.partialTick();
+        try {
+            for (Entity entity : entities.entities()) {
+                if (entity.getBoundingBox().contains(camera.x(), camera.y(), camera.z())) continue;
+                if (!entityRenderers.shouldRender(entity, frustum, camera.x(), camera.y(), camera.z())) continue;
+                double x = Mth.lerp(partialTick, entity.xOld, entity.getX()) - camera.x();
+                double y = Mth.lerp(partialTick, entity.yOld, entity.getY()) - camera.y();
+                double z = Mth.lerp(partialTick, entity.zOld, entity.getZ()) - camera.z();
+                float yaw = Mth.lerp(partialTick, entity.yRotO, entity.getYRot());
+                entityRenderers.render(entity, x, y, z, yaw, partialTick, pose, buffers, entityRenderers.getPackedLightCoords(entity, partialTick));
+            }
+            for (BlockEntity blockEntity : entities.blockEntities()) {
+                if (!frustum.isVisible(blockEntityRenderers.getRenderer(blockEntity).getRenderBoundingBox(blockEntity))) continue;
+                BlockPos pos = blockEntity.getBlockPos();
+                pose.pushPose();
+                pose.translate(pos.getX() - camera.x(), pos.getY() - camera.y(), pos.getZ() - camera.z());
+                blockEntityRenderers.render(blockEntity, partialTick, pose, buffers);
+                pose.popPose();
+            }
+            buffers.endBatch();
+        } finally {
+            view.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+        }
     }
 
     private void drawSky(LevelSky sky, Matrix4f modelView) {
@@ -257,19 +300,19 @@ final class LevelViewRenderer implements AutoCloseable {
         }
     }
 
-    private void writeLightmap(LevelLighting lighting) {
-        NativeImage pixels = lightmap.getPixels();
+    private static void writeLightmap(LevelLighting lighting) {
+        LightTexture lightmap = Minecraft.getInstance().gameRenderer.lightTexture();
+        NativeImage pixels = lightmap.lightPixels;
         for (int sky = 0; sky < LevelLighting.LIGHT_LEVELS; sky++) {
             for (int block = 0; block < LevelLighting.LIGHT_LEVELS; block++) {
                 pixels.setPixelRGBA(block, sky, lighting.lightmapAbgr()[sky * LevelLighting.LIGHT_LEVELS + block]);
             }
         }
-        lightmap.upload();
+        lightmap.lightTexture.upload();
     }
 
     private void drawLayer(RenderType layer, List<UploadedSection> order, Vec3 eye, Matrix4f modelView, Matrix4f projection) {
         layer.setupRenderState();
-        RenderSystem.setShaderTexture(LIGHTMAP_SAMPLER, lightmap.getId());
         ShaderInstance shader = RenderSystem.getShader();
         shader.setDefaultUniforms(VertexFormat.Mode.QUADS, modelView, projection, Minecraft.getInstance().getWindow());
         shader.apply();

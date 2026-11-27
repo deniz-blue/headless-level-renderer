@@ -17,7 +17,7 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - JSON forms: records and `net.minecraft` classes as objects of their fields; enums by name; `Component`, `ItemStack`, `BlockState`, particles and data components through their codecs; NBT as SNBT; holders, resource keys and registry entries as ids; `byte[]` as base64; `BitSet` as the indices that are set
 - `chat`: `Chat(text)`, `Command(text)`, event `ChatReceived(text, sender)` (player chat, disguised chat, system chat outside the action bar)
 - `render`: key `Picture(camera?, width, height)` -> `Image`; `Camera(x, y, z, yaw, pitch)`; no camera means the session player's eyes
-  - six chunks out, 70 degree field of view, blocks only (no entities or block entities)
+  - six chunks out, 70 degree field of view; on a client also entities and block entities, drawn by Minecraft's own renderers from the live level
   - heights, biome colours (no blending between biomes), light, sky and fog come from the level as vanilla computes them; no sun, moon, stars or clouds
   - on a server level: the chunks it needs are loaded through the level's chunk source, generated if they never were, before the copy
   - on a joined client: only the chunks it has loaded

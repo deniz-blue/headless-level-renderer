@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import lt.tsx.headlessmc.api.Image;
 import lt.tsx.headlessmc.api.Subscription;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
@@ -403,9 +404,15 @@ public final class LevelView implements AutoCloseable {
         if (renderer == null) return false;
         Camera camera = this.camera;
         renderer.forgetSectionsOutside(SectionPos.of(BlockPos.containing(camera.x(), camera.y(), camera.z())), DISTANCE_IN_CHUNKS);
-        renderer.draw(camera, lighting, sky, frames);
+        renderer.draw(camera, lighting, sky, level, entitiesInView(camera), frames);
         counters.frameDrawn(System.nanoTime() - start);
         return true;
+    }
+
+    private EntitiesInView entitiesInView(Camera camera) {
+        if (!level.isClientSide()) return EntitiesInView.NONE;
+        ChunkPos centre = new ChunkPos(BlockPos.containing(camera.x(), camera.y(), camera.z()));
+        return EntitiesInView.collect(level, centre, DISTANCE_IN_CHUNKS, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
     }
 
     private void drawOnlyFrame() {
