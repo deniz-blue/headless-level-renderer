@@ -48,7 +48,7 @@ import org.joml.Quaternionf;
 
 final class LevelViewRenderer implements AutoCloseable {
     private static final float NEAR_PLANE = 0.05F;
-    private static final float RENDER_DISTANCE = LevelView.DISTANCE_IN_CHUNKS * 16.0F;
+    private static final String SHADE_BY_WORLD_DIRECTION = "SableEnableNormalLighting";
     private static final double RESORT_AFTER_BLOCKS = 1.0;
     private static final int RESORTED_SECTIONS = 15;
     private static final float SKY_DISC_HEIGHT = 16.0F;
@@ -61,6 +61,7 @@ final class LevelViewRenderer implements AutoCloseable {
     };
 
     private final TextureTarget target;
+    private final LevelViewOptions options;
     private final ByteBufferBuilder skyVertices = new ByteBufferBuilder(1024);
     private final ByteBufferBuilder sortedIndices = new ByteBufferBuilder(RenderType.translucent().bufferSize());
     private final Long2ObjectMap<UploadedSection> sections = new Long2ObjectOpenHashMap<>();
@@ -75,13 +76,14 @@ final class LevelViewRenderer implements AutoCloseable {
         }
     }
 
-    LevelViewRenderer(int width, int height) {
+    LevelViewRenderer(int width, int height, LevelViewOptions options) {
         RenderSystem.assertOnRenderThread();
+        this.options = options;
         target = new TextureTarget(width, height, true, Minecraft.ON_OSX);
     }
 
-    static Matrix4f projection(int width, int height) {
-        return new Matrix4f().perspective((float) Math.toRadians(LevelView.FIELD_OF_VIEW), (float) width / height, NEAR_PLANE, RENDER_DISTANCE * 4.0F);
+    static Matrix4f projection(LevelViewOptions options, int width, int height) {
+        return new Matrix4f().perspective((float) Math.toRadians(options.fieldOfView()), (float) width / height, NEAR_PLANE, options.distanceInBlocks() * 4.0F);
     }
 
     static Matrix4f modelView(Camera camera) {
@@ -89,8 +91,8 @@ final class LevelViewRenderer implements AutoCloseable {
         return new Matrix4f().rotation(rotation.conjugate());
     }
 
-    static Frustum frustum(Camera camera, int width, int height) {
-        Frustum frustum = new Frustum(modelView(camera), projection(width, height));
+    static Frustum frustum(Camera camera, LevelViewOptions options, int width, int height) {
+        Frustum frustum = new Frustum(modelView(camera), projection(options, width, height));
         frustum.prepare(camera.x(), camera.y(), camera.z());
         return frustum;
     }
@@ -155,11 +157,11 @@ final class LevelViewRenderer implements AutoCloseable {
     void draw(Camera camera, LevelLighting lighting, LevelSky sky, SubLevelPlots plots, Consumer<Image> receiver) {
         RenderSystem.assertOnRenderThread();
         writeLightmap(lighting);
-        Matrix4f projection = projection(target.width, target.height);
+        Matrix4f projection = projection(options, target.width, target.height);
         Matrix4f modelView = modelView(camera);
         Vec3 eye = new Vec3(camera.x(), camera.y(), camera.z());
         resortTranslucentNear(eye);
-        Frustum frustum = frustum(camera, target.width, target.height);
+        Frustum frustum = frustum(camera, options, target.width, target.height);
         List<UploadedSection> visible = new ArrayList<>();
         for (UploadedSection section : sections.values()) {
             Vec3 centre = plots.worldCentre(section.pos());
@@ -260,7 +262,7 @@ final class LevelViewRenderer implements AutoCloseable {
 
     private void drawSkyDisc(Vec3 colour) {
         RenderSystem.setShaderFogStart(0.0F);
-        RenderSystem.setShaderFogEnd(RENDER_DISTANCE);
+        RenderSystem.setShaderFogEnd(options.distanceInBlocks());
         RenderSystem.setShaderFogShape(FogShape.CYLINDER);
         RenderSystem.setShader(GameRenderer::getPositionShader);
         RenderSystem.setShaderColor((float) colour.x, (float) colour.y, (float) colour.z, 1.0F);
@@ -289,14 +291,15 @@ final class LevelViewRenderer implements AutoCloseable {
     }
 
     // FogRenderer.setupFog for FOG_TERRAIN with the camera in air.
-    private static void useTerrainFog(LevelSky sky) {
+    private void useTerrainFog(LevelSky sky) {
+        float distance = options.distanceInBlocks();
         if (sky.thickFog()) {
-            RenderSystem.setShaderFogStart(RENDER_DISTANCE * 0.05F);
-            RenderSystem.setShaderFogEnd(Math.min(RENDER_DISTANCE, 192.0F) * 0.5F);
+            RenderSystem.setShaderFogStart(distance * 0.05F);
+            RenderSystem.setShaderFogEnd(Math.min(distance, 192.0F) * 0.5F);
             RenderSystem.setShaderFogShape(FogShape.SPHERE);
         } else {
-            RenderSystem.setShaderFogStart(RENDER_DISTANCE - Mth.clamp(RENDER_DISTANCE / 10.0F, 4.0F, 64.0F));
-            RenderSystem.setShaderFogEnd(RENDER_DISTANCE);
+            RenderSystem.setShaderFogStart(distance - Mth.clamp(distance / 10.0F, 4.0F, 64.0F));
+            RenderSystem.setShaderFogEnd(distance);
             RenderSystem.setShaderFogShape(FogShape.CYLINDER);
         }
     }
@@ -312,12 +315,20 @@ final class LevelViewRenderer implements AutoCloseable {
         lightmap.lightTexture.upload();
     }
 
-    // Sable rewrites the chunk layer vertex shaders: sky light is scaled by SableSkyLightScale and faces are shaded by
-    // SableEnableNormalLighting and SableShadowsEnabled. All three stay 0 unless Sable's own sub-level renderer sets them.
+    // Sable rewrites the chunk layer vertex shaders on a client: sky light is scaled by SableSkyLightScale, and
+    // SableEnableNormalLighting = 1 shades faces by their world direction, for plot sections that Sable meshes without
+    // face shade. These uniforms stay 0 unless Sable's own sub-level renderer sets them.
     private static void useUnchangedLightmap(ShaderInstance shader) {
         setIfPresent(shader, "SableSkyLightScale", 1.0F);
-        setIfPresent(shader, "SableEnableNormalLighting", 0.0F);
         setIfPresent(shader, "SableShadowsEnabled", 0.0F);
+        setIfPresent(shader, SHADE_BY_WORLD_DIRECTION, 0.0F);
+    }
+
+    private static void uploadShadeByWorldDirection(ShaderInstance shader, boolean onPlot) {
+        Uniform found = shader.getUniform(SHADE_BY_WORLD_DIRECTION);
+        if (found == null) return;
+        found.set(onPlot ? 1.0F : 0.0F);
+        found.upload();
     }
 
     private static void setIfPresent(ShaderInstance shader, String uniform, float value) {
@@ -343,11 +354,13 @@ final class LevelViewRenderer implements AutoCloseable {
             if (plot != null && sectionModelView != null) {
                 sectionModelView.set(new Matrix4f(modelView).mul(plot.cameraRelative(eye, origin)));
                 sectionModelView.upload();
+                if (!placedOnPlot) uploadShadeByWorldDirection(shader, true);
                 placedOnPlot = true;
             } else {
                 if (placedOnPlot) {
                     sectionModelView.set(modelView);
                     sectionModelView.upload();
+                    uploadShadeByWorldDirection(shader, false);
                     placedOnPlot = false;
                 }
                 offset.set((float) (origin.getX() - eye.x), (float) (origin.getY() - eye.y), (float) (origin.getZ() - eye.z));
@@ -359,7 +372,10 @@ final class LevelViewRenderer implements AutoCloseable {
             buffer.bind();
             buffer.draw();
         }
-        if (placedOnPlot) sectionModelView.set(modelView);
+        if (placedOnPlot) {
+            sectionModelView.set(modelView);
+            uploadShadeByWorldDirection(shader, false);
+        }
         if (sectionOffset != null) sectionOffset.set(0.0F, 0.0F, 0.0F);
         shader.clear();
         VertexBuffer.unbind();

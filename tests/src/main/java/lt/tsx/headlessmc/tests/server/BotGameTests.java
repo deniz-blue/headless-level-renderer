@@ -80,7 +80,7 @@ public final class BotGameTests {
     @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = "bot_arena", timeoutTicks = 1200)
     public static void levelSessionTakesPicture(GameTestHelper helper) {
         Vec3 eye = GameTestBots.onFloor(helper, 1.5, 1.5).add(0, 1.6, 0);
-        Picture picture = new Picture(Optional.of(new Camera(eye.x, eye.y, eye.z, 0.0F, 30.0F)), 32, 18);
+        Picture picture = new Picture(Optional.of(new Camera(eye.x, eye.y, eye.z, 0.0F, 30.0F)), 32, 18, Optional.empty());
         CompletableFuture<Image> image = CompletableFuture.supplyAsync(() -> ServerSessions.level(helper.getLevel()).read(picture),
             runnable -> Thread.ofPlatform().name("Level session picture").daemon().start(runnable));
         helper.startSequence()

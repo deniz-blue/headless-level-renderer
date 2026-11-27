@@ -27,14 +27,18 @@ public final class LevelViews {
     }
 
     public static LevelView open(Level level, Camera camera, int width, int height) {
-        LevelView view = LevelView.streaming(level, camera, width, height, renderThreadFor(level));
+        return open(level, camera, width, height, LevelViewOptions.DEFAULT);
+    }
+
+    public static LevelView open(Level level, Camera camera, int width, int height, LevelViewOptions options) {
+        LevelView view = LevelView.streaming(level, camera, width, height, options, renderThreadFor(level));
         OPEN.add(view);
         return view;
     }
 
-    static CompletableFuture<Image> picture(Level level, Camera camera, int width, int height) {
+    static CompletableFuture<Image> picture(Level level, Camera camera, int width, int height, LevelViewOptions options) {
         long start = System.nanoTime();
-        LevelView view = LevelView.picture(level, camera, width, height, renderThreadFor(level));
+        LevelView view = LevelView.picture(level, camera, width, height, options, renderThreadFor(level));
         OPEN.add(view);
         return view.onlyFrame().whenComplete((image, failure) -> {
             LOGGER.info("Picture took {} ms on the game thread, {} ms in all", view.gameThreadNanos() / 1_000_000, (System.nanoTime() - start) / 1_000_000);

@@ -13,11 +13,11 @@ public final class RenderExtension implements Extension {
     public void register(Registry registry) {
         registry.onRead(Picture.class, ServerLevel.class, (session, picture) -> {
             ServerLevel level = session.unwrap(ServerLevel.class).orElseThrow();
-            return LevelViews.picture(level, camera(session, picture), picture.width(), picture.height());
+            return LevelViews.picture(level, camera(session, picture), picture.width(), picture.height(), picture.options().orElse(LevelViewOptions.DEFAULT));
         });
         registry.onRead(Picture.class, ClientLevel.class, (session, picture) -> {
             ClientLevel level = session.unwrap(ClientLevel.class).orElseThrow(() -> new IllegalStateException(session.name() + " is not in a level"));
-            return LevelViews.picture(level, camera(session, picture), picture.width(), picture.height());
+            return LevelViews.picture(level, camera(session, picture), picture.width(), picture.height(), picture.options().orElse(LevelViewOptions.DEFAULT));
         });
     }
 

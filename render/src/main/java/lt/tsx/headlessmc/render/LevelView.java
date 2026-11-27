@@ -41,11 +41,8 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 public final class LevelView implements AutoCloseable {
-    public static final int DISTANCE_IN_CHUNKS = 6;
-    public static final float FIELD_OF_VIEW = 70.0F;
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ThreadMXBean THREADS = ManagementFactory.getThreadMXBean();
-    private static final int COPY_DISTANCE_IN_CHUNKS = DISTANCE_IN_CHUNKS + 1;
     private static final long COPY_BUDGET_NANOS_PER_TICK = 3_000_000;
     private static final long UPLOAD_BUDGET_NANOS_PER_TASK = 3_000_000;
     private static final int QUEUED_SECTIONS = 64;
@@ -59,6 +56,7 @@ public final class LevelView implements AutoCloseable {
     final Level level;
     private final int width;
     private final int height;
+    private final LevelViewOptions options;
     private final Executor renderThread;
     private final @Nullable CompletableFuture<Image> onlyFrame;
     private final int ticket = NEXT_TICKET.getAndIncrement();
@@ -86,22 +84,29 @@ public final class LevelView implements AutoCloseable {
 
     private @Nullable LevelViewRenderer renderer;
 
-    private LevelView(Level level, Camera camera, int width, int height, Executor renderThread, @Nullable CompletableFuture<Image> onlyFrame) {
+    private LevelView(
+        Level level, Camera camera, int width, int height, LevelViewOptions options, Executor renderThread, @Nullable CompletableFuture<Image> onlyFrame
+    ) {
         if (width < 1 || width > Picture.MAX_SIZE || height < 1 || height > Picture.MAX_SIZE) throw new IllegalArgumentException("view size must be within 1..4096");
         this.level = level;
         this.camera = camera;
         this.width = width;
         this.height = height;
+        this.options = options;
         this.renderThread = renderThread;
         this.onlyFrame = onlyFrame;
     }
 
-    static LevelView streaming(Level level, Camera camera, int width, int height, Executor renderThread) {
-        return new LevelView(level, camera, width, height, renderThread, null);
+    static LevelView streaming(Level level, Camera camera, int width, int height, LevelViewOptions options, Executor renderThread) {
+        return new LevelView(level, camera, width, height, options, renderThread, null);
     }
 
-    static LevelView picture(Level level, Camera camera, int width, int height, Executor renderThread) {
-        return new LevelView(level, camera, width, height, renderThread, new CompletableFuture<>());
+    static LevelView picture(Level level, Camera camera, int width, int height, LevelViewOptions options, Executor renderThread) {
+        return new LevelView(level, camera, width, height, options, renderThread, new CompletableFuture<>());
+    }
+
+    private int copyDistanceInChunks() {
+        return options.distanceInChunks() + 1;
     }
 
     CompletableFuture<Image> onlyFrame() {
@@ -179,10 +184,10 @@ public final class LevelView implements AutoCloseable {
         boolean everyColumnCopied = copyNewColumns(centre, start);
         markCompleteColumnsForMeshing(centre);
         queueNearestForMeshing(camera);
-        lighting = LevelLighting.of(level);
-        sky = LevelSky.of(level, camera);
+        lighting = LevelLighting.of(level, options.brightness());
+        sky = LevelSky.of(level, camera, options.distanceInChunks());
         boolean drawOnlyFrameNow = onlyFrame != null && !onlyFrameRequested && everyColumnCopied && meshPending.isEmpty() && meshQueue.isEmpty() && sectionsMeshing.get() == 0;
-        if (!level.isClientSide() && (stream != null || drawOnlyFrameNow)) offerEntities(EntityMeshes.tessellate(level, camera, width, height, 1.0F, plots));
+        if (!level.isClientSide() && (stream != null || drawOnlyFrameNow)) offerEntities(EntityMeshes.tessellate(level, camera, width, height, options, 1.0F, plots));
         if (drawOnlyFrameNow) {
             onlyFrameRequested = true;
             renderThread.execute(this::drawOnlyFrame);
@@ -192,14 +197,14 @@ public final class LevelView implements AutoCloseable {
 
     void releaseChunks() {
         if (ticketCentre != null && level instanceof ServerLevel server) {
-            server.getChunkSource().removeRegionTicket(CHUNK_TICKET, ticketCentre, COPY_DISTANCE_IN_CHUNKS, ticket);
+            server.getChunkSource().removeRegionTicket(CHUNK_TICKET, ticketCentre, copyDistanceInChunks(), ticket);
         }
         ticketCentre = null;
     }
 
     private void keepChunksLoaded(ChunkPos centre) {
         if (!(level instanceof ServerLevel server) || centre.equals(ticketCentre)) return;
-        server.getChunkSource().addRegionTicket(CHUNK_TICKET, centre, COPY_DISTANCE_IN_CHUNKS, ticket);
+        server.getChunkSource().addRegionTicket(CHUNK_TICKET, centre, copyDistanceInChunks(), ticket);
         releaseChunks();
         ticketCentre = centre;
     }
@@ -210,11 +215,11 @@ public final class LevelView implements AutoCloseable {
 
     private void forgetColumnsOutside(ChunkPos centre) {
         copiedColumns.removeIf((long column) -> {
-            boolean outside = plots.at(column) == null && chunkDistance(column, centre) > COPY_DISTANCE_IN_CHUNKS;
+            boolean outside = plots.at(column) == null && chunkDistance(column, centre) > copyDistanceInChunks();
             if (outside) copies.forgetColumn(ChunkPos.getX(column), ChunkPos.getZ(column));
             return outside;
         });
-        meshedColumns.removeIf((long column) -> plots.at(column) == null && chunkDistance(column, centre) > DISTANCE_IN_CHUNKS);
+        meshedColumns.removeIf((long column) -> plots.at(column) == null && chunkDistance(column, centre) > options.distanceInChunks());
         meshPending.removeIf((long section) -> !meshedColumns.contains(ChunkPos.asLong(SectionPos.x(section), SectionPos.z(section))));
     }
 
@@ -238,8 +243,8 @@ public final class LevelView implements AutoCloseable {
 
     private boolean copyNewColumns(ChunkPos centre, long tickStart) {
         List<ChunkPos> missing = new ArrayList<>();
-        for (int x = centre.x - COPY_DISTANCE_IN_CHUNKS; x <= centre.x + COPY_DISTANCE_IN_CHUNKS; x++) {
-            for (int z = centre.z - COPY_DISTANCE_IN_CHUNKS; z <= centre.z + COPY_DISTANCE_IN_CHUNKS; z++) {
+        for (int x = centre.x - copyDistanceInChunks(); x <= centre.x + copyDistanceInChunks(); x++) {
+            for (int z = centre.z - copyDistanceInChunks(); z <= centre.z + copyDistanceInChunks(); z++) {
                 if (!copiedColumns.contains(ChunkPos.asLong(x, z))) missing.add(new ChunkPos(x, z));
             }
         }
@@ -259,8 +264,8 @@ public final class LevelView implements AutoCloseable {
     }
 
     private void markCompleteColumnsForMeshing(ChunkPos centre) {
-        for (int x = centre.x - DISTANCE_IN_CHUNKS; x <= centre.x + DISTANCE_IN_CHUNKS; x++) {
-            for (int z = centre.z - DISTANCE_IN_CHUNKS; z <= centre.z + DISTANCE_IN_CHUNKS; z++) {
+        for (int x = centre.x - options.distanceInChunks(); x <= centre.x + options.distanceInChunks(); x++) {
+            for (int z = centre.z - options.distanceInChunks(); z <= centre.z + options.distanceInChunks(); z++) {
                 long column = ChunkPos.asLong(x, z);
                 if (meshedColumns.contains(column) || !neighbourhoodCopied(x, z)) continue;
                 meshedColumns.add(column);
@@ -277,7 +282,7 @@ public final class LevelView implements AutoCloseable {
     }
 
     private void copySubLevelPlots(Camera camera) {
-        double reach = DISTANCE_IN_CHUNKS * 16.0;
+        double reach = options.distanceInBlocks();
         AABB range = new AABB(camera.x() - reach, camera.y() - reach, camera.z() - reach, camera.x() + reach, camera.y() + reach, camera.z() + reach);
         List<SubLevelPlot> inRange = new ArrayList<>();
         for (SubLevelPlot plot : SubLevelPlots.inLevel(level, 1.0F)) {
@@ -316,7 +321,7 @@ public final class LevelView implements AutoCloseable {
         SectionPos queued;
         while ((queued = meshQueue.poll()) != null) meshPending.add(queued.asLong());
         if (meshPending.isEmpty()) return;
-        Frustum frustum = LevelViewRenderer.frustum(camera, width, height);
+        Frustum frustum = LevelViewRenderer.frustum(camera, options, width, height);
         PriorityQueue<PendingSection> nearest = new PriorityQueue<>(PendingSection.MESHING_ORDER.reversed());
         LongIterator pending = meshPending.iterator();
         while (pending.hasNext()) {
@@ -357,7 +362,7 @@ public final class LevelView implements AutoCloseable {
 
     private void startMeshing(SectionPos pos, Camera camera, SectionBufferBuilderPack pack) {
         long version = NEXT_MESH_VERSION.incrementAndGet();
-        SectionMeshing.mesh(copies, pos, LevelViewRenderer.sortingFrom(plots.eyeFor(pos, new Vec3(camera.x(), camera.y(), camera.z())), pos), pack).whenComplete((results, failure) -> {
+        SectionMeshing.mesh(copies, pos, options.smoothLighting(), LevelViewRenderer.sortingFrom(plots.eyeFor(pos, new Vec3(camera.x(), camera.y(), camera.z())), pos), pack).whenComplete((results, failure) -> {
             if (failure != null) {
                 LOGGER.error("Meshing section {} failed", pos, failure);
                 pack.discardAll();
@@ -401,7 +406,7 @@ public final class LevelView implements AutoCloseable {
 
     private @Nullable LevelViewRenderer renderer() {
         if (closed) return null;
-        if (renderer == null) renderer = new LevelViewRenderer(width, height);
+        if (renderer == null) renderer = new LevelViewRenderer(width, height, options);
         return renderer;
     }
 
@@ -440,9 +445,9 @@ public final class LevelView implements AutoCloseable {
         if (level.isClientSide()) {
             float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
             plots = SubLevelPlots.of(SubLevelPlots.inLevel(level, partialTick));
-            offerEntities(EntityMeshes.tessellate(level, camera, width, height, partialTick, plots));
+            offerEntities(EntityMeshes.tessellate(level, camera, width, height, options, partialTick, plots));
         }
-        renderer.forgetSectionsOutside(SectionPos.of(BlockPos.containing(camera.x(), camera.y(), camera.z())), DISTANCE_IN_CHUNKS, plots);
+        renderer.forgetSectionsOutside(SectionPos.of(BlockPos.containing(camera.x(), camera.y(), camera.z())), options.distanceInChunks(), plots);
         EntityMeshes entities = tessellatedEntities.getAndSet(null);
         if (entities != null) renderer.uploadEntities(entities);
         renderer.draw(camera, lighting, sky, plots, frames);

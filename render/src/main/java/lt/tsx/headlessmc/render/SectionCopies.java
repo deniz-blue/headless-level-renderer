@@ -49,7 +49,7 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
     private final int minBuildHeight;
     private final int height;
     private final boolean hasSkyLight;
-    private final LevelLighting shading;
+    private final FaceShading shading;
     private final BiomeManager biomeManager;
     private final Holder<Biome> biomeOutsideCopies;
 
@@ -59,7 +59,7 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
         this.minBuildHeight = level.getMinBuildHeight();
         this.height = level.getHeight();
         this.hasSkyLight = level.dimensionType().hasSkyLight();
-        this.shading = LevelLighting.of(level);
+        this.shading = FaceShading.of(level);
         this.biomeManager = level.getBiomeManager().withDifferentSource(this);
         this.biomeOutsideCopies = level.getBiome(camera);
     }

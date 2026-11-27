@@ -16,18 +16,20 @@ import net.neoforged.neoforge.client.model.data.ModelDataManager;
 import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
 import org.jetbrains.annotations.Nullable;
 
-final class LevelSectionRegion extends RenderChunkRegion {
+public final class LevelSectionRegion extends RenderChunkRegion {
     private static final int SIDE = 3;
 
     private final SectionCopies copies;
+    private final boolean smoothLighting;
     private final int firstX;
     private final int firstY;
     private final int firstZ;
     private final SectionCopies.SectionCopy[] neighbourhood = new SectionCopies.SectionCopy[SIDE * SIDE * SIDE];
 
-    LevelSectionRegion(SectionCopies copies, SectionPos section) {
+    LevelSectionRegion(SectionCopies copies, SectionPos section, boolean smoothLighting) {
         super(null, 0, 0, null, ModelDataManager.EMPTY_SNAPSHOT);
         this.copies = copies;
+        this.smoothLighting = smoothLighting;
         this.firstX = section.x() - 1;
         this.firstY = section.y() - 1;
         this.firstZ = section.z() - 1;
@@ -36,6 +38,10 @@ final class LevelSectionRegion extends RenderChunkRegion {
                 for (int z = 0; z < SIDE; z++) neighbourhood[index(x, y, z)] = copies.section(firstX + x, firstY + y, firstZ + z);
             }
         }
+    }
+
+    public boolean smoothLighting() {
+        return smoothLighting;
     }
 
     private static int index(int x, int y, int z) {

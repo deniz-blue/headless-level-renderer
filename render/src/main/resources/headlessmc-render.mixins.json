@@ -4,6 +4,9 @@
   "package": "lt.tsx.headlessmc.render.mixin",
   "plugin": "lt.tsx.headlessmc.render.server.ClientClassesOnServer",
   "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ModelBlockRendererMixin"
+  ],
   "server": [
     "GameRendererMixin",
     "LivingEntityRendererMixin",

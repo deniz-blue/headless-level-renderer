@@ -42,7 +42,9 @@ final class SectionMeshing {
         FREE_PACKS.add(pack);
     }
 
-    static CompletableFuture<SectionCompiler.Results> mesh(SectionCopies copies, SectionPos section, VertexSorting sorting, SectionBufferBuilderPack pack) {
-        return CompletableFuture.supplyAsync(() -> COMPILERS.get().compile(section, new LevelSectionRegion(copies, section), sorting, pack), WORKERS);
+    static CompletableFuture<SectionCompiler.Results> mesh(
+        SectionCopies copies, SectionPos section, boolean smoothLighting, VertexSorting sorting, SectionBufferBuilderPack pack
+    ) {
+        return CompletableFuture.supplyAsync(() -> COMPILERS.get().compile(section, new LevelSectionRegion(copies, section, smoothLighting), sorting, pack), WORKERS);
     }
 }

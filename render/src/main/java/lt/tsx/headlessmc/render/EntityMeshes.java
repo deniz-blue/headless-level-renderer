@@ -48,10 +48,10 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
     record Mesh(RenderType type, MeshData data, ByteBufferBuilder memory) {
     }
 
-    static EntityMeshes tessellate(Level level, Camera camera, int width, int height, float partialTick, SubLevelPlots plots) {
+    static EntityMeshes tessellate(Level level, Camera camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots) {
         try {
             while (true) {
-                EntityMeshes meshes = tessellateSkippingFailedTypes(level, camera, width, height, partialTick, plots);
+                EntityMeshes meshes = tessellateSkippingFailedTypes(level, camera, width, height, options, partialTick, plots);
                 if (meshes != null) return meshes;
             }
         } finally {
@@ -82,15 +82,17 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         if (!calls.isEmpty()) TEXTURE_UPLOADS.add(() -> calls.forEach(RenderCall::execute));
     }
 
-    private static EntityMeshes tessellateSkippingFailedTypes(Level level, Camera camera, int width, int height, float partialTick, SubLevelPlots plots) {
+    private static EntityMeshes tessellateSkippingFailedTypes(
+        Level level, Camera camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots
+    ) {
         Minecraft minecraft = Minecraft.getInstance();
         EntityRenderDispatcher entityRenderers = minecraft.getEntityRenderDispatcher();
         BlockEntityRenderDispatcher blockEntityRenderers = minecraft.getBlockEntityRenderDispatcher();
         Vec3 eye = new Vec3(camera.x(), camera.y(), camera.z());
         DispatcherCamera dispatcherCamera = new DispatcherCamera(level, new ViewCamera(camera), plots, entityRenderers, blockEntityRenderers);
-        Frustum frustum = LevelViewRenderer.frustum(camera, width, height);
+        Frustum frustum = LevelViewRenderer.frustum(camera, options, width, height);
         ChunkPos centre = new ChunkPos(BlockPos.containing(eye));
-        int distance = LevelView.DISTANCE_IN_CHUNKS;
+        int distance = options.distanceInChunks();
         MeshCollector buffers = new MeshCollector();
         PoseStack pose = new PoseStack();
         AABB area = new AABB(

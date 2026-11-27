@@ -16,10 +16,14 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - fields are built and read by reflection over the version's packet classes, then normalised through the protocol codec
   - JSON forms: records and `net.minecraft` classes as objects of their fields; enums by name; `Component`, `ItemStack`, `BlockState`, particles and data components through their codecs; NBT as SNBT; holders, resource keys and registry entries as ids; `byte[]` as base64; `BitSet` as the indices that are set
 - `chat`: `Chat(text)`, `Command(text)`, event `ChatReceived(text, sender)` (player chat, disguised chat, system chat outside the action bar)
+- `render`: key `Picture(camera?, width, height, options?)` -> `Image`; `Camera(x, y, z, yaw, pitch)`; no camera means the session player's eyes
+  - `LevelViewOptions(brightness, fieldOfView, distanceInChunks, smoothLighting)`, as Minecraft's video settings of those names; `LevelViewOptions.DEFAULT` is full brightness (Bright), 70 degrees, six chunks, smooth lighting on
+  - entities and block entities drawn by Minecraft's own renderers from the live level
   - entities are tessellated on the level's thread (each frame on a client, each tick on a server) and drawn on the render thread
   - an entity or block entity type whose renderer throws is logged once and skipped by every view after that
   - with Sable installed (optional): sublevels' plot chunks, and the block entities and entities in them, are drawn with their pose (`renderPose` on a client, `logicalPose` on a server); mobs and players riding a sublevel are drawn where Sable carries them
     - name tags on a sublevel face the camera, as vanilla's do
+    - on a client, plot faces are shaded by the way they face in the world, as Sable shades them; on a server, face shading is fixed when a plot section is meshed, so faces of a tilted sublevel are shaded as if it sat flat
   - on a server: Fancy graphics, as a client's default (leaves are see-through)
   - on a server: blocks and entities from mods use the mods' resource packs; mods' block entity renderers and model swaps are client setup that a server never runs, so Create's shafts and cogs stand still and use their plain block models
   - with Create on a client: Flywheel must be off (`backend = "flywheel:off"` in `flywheel-client.toml`, a default in `client/defaultconfigs`); with Flywheel on, Create draws its kinetic blocks only through Flywheel and they are missing from pictures
@@ -27,6 +31,7 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - heights, biome colours (no blending between biomes), light, sky and fog come from the level as vanilla computes them; no sun, moon, stars or clouds
   - on a server level: the chunks it needs are loaded through the level's chunk source, generated if they never were, before the copy
   - on a joined client: only the chunks it has loaded
+  - `LevelViews.open(level, camera, width, height, options?) -> LevelView` for a moving camera: `moveCamera(camera)` from any thread, `stream(framesPerSecond, frame -> ...) -> Subscription`, `takeStatistics() -> FrameStatistics`, `close()`
   - a view copies a section once when it comes into range and again when a block or its light changes; each game tick spends at most 3 ms copying new columns
   - sections are meshed on a worker pool and kept on the GPU between frames; a frame draws them and reads its pixels back without waiting for the GPU
   - frames reach the consumer in order on one delivery thread; a frame still waiting when the next is due is dropped

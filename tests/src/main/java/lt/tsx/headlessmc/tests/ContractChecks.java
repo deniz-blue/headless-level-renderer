@@ -98,7 +98,7 @@ public final class ContractChecks {
     }
 
     private static void pictureFromEyes(Session session, Stage stage) {
-        Image image = session.read(new Picture(Optional.empty(), PICTURE_WIDTH, PICTURE_HEIGHT));
+        Image image = session.read(new Picture(Optional.empty(), PICTURE_WIDTH, PICTURE_HEIGHT, Optional.empty()));
         require(image.width() == PICTURE_WIDTH && image.height() == PICTURE_HEIGHT, "picture is " + image.width() + "x" + image.height());
         Set<Integer> colors = new HashSet<>();
         byte[] rgba = image.rgba();
