@@ -1,0 +1,21 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "botplayers"
+version = "${file.jarVersion}"
+displayName = "Bot Players"
+displayTest = "IGNORE_ALL_VERSION"
+description = "Players that log in over the server's own in-memory channel and act through packets."
+authors = "deniz.blue"
+
+[[dependencies.botplayers]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[mixins]]
+config = "botplayers.mixins.json"

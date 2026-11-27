@@ -1,0 +1,20 @@
+base { archivesName = 'headless-level-renderer-bot' }
+
+neoForge {
+    version = '21.1.249'
+    accessTransformers = files('src/main/resources/META-INF/accesstransformer.cfg')
+    mods {
+        botplayers { sourceSet sourceSets.main }
+    }
+}
+
+dependencies {
+    testImplementation files(sourceSets.main.compileClasspath)
+    testRuntimeOnly files(sourceSets.main.runtimeClasspath)
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+}
+
+test {
+    useJUnitPlatform()
+}

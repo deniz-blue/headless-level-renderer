@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "blue.deniz.headlessrenderer.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "LibraryMixin",
+    "SoundEngineMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

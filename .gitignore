@@ -1,0 +1,7 @@
+.gradle/
+build/
+out/
+logs/
+run/
+run-bot/
+*.log
