@@ -87,7 +87,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         EntityRenderDispatcher entityRenderers = minecraft.getEntityRenderDispatcher();
         BlockEntityRenderDispatcher blockEntityRenderers = minecraft.getBlockEntityRenderDispatcher();
         Vec3 eye = new Vec3(camera.x(), camera.y(), camera.z());
-        DispatcherAim aim = new DispatcherAim(level, camera, entityRenderers, blockEntityRenderers);
+        DispatcherCamera dispatcherCamera = new DispatcherCamera(level, new ViewCamera(camera), plots, entityRenderers, blockEntityRenderers);
         Frustum frustum = LevelViewRenderer.frustum(camera, width, height);
         ChunkPos centre = new ChunkPos(BlockPos.containing(eye));
         int distance = LevelView.DISTANCE_IN_CHUNKS;
@@ -102,7 +102,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
             if (entity.getBoundingBox().contains(eye)) continue;
             try {
                 BlockPos origin = entity.blockPosition();
-                aim.from(plots.eyeFor(origin, eye));
+                dispatcherCamera.prepareFor(origin);
                 boolean visible = plots.at(origin) == null
                     ? entityRenderers.shouldRender(entity, frustum, eye.x, eye.y, eye.z)
                     : frustum.isVisible(plots.worldBox(origin, entity.getBoundingBox()));
@@ -137,7 +137,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
                 BlockPos pos = blockEntity.getBlockPos();
                 try {
                     if (!frustum.isVisible(plots.worldBox(pos, renderer.getRenderBoundingBox(blockEntity)))) continue;
-                    aim.from(plots.eyeFor(pos, eye));
+                    dispatcherCamera.prepareFor(pos);
                     pose.pushPose();
                     pose.mulPose(plots.cameraRelative(eye, pos));
                     blockEntityRenderers.render(blockEntity, partialTick, pose, buffers);
@@ -153,26 +153,31 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         return new EntityMeshes(eye, buffers.build());
     }
 
-    private static final class DispatcherAim {
+    private static final class DispatcherCamera {
+        private static final Object WORLD = new Object();
         private final Level level;
-        private final Camera camera;
+        private final ViewCamera worldView;
+        private final SubLevelPlots plots;
         private final EntityRenderDispatcher entityRenderers;
         private final BlockEntityRenderDispatcher blockEntityRenderers;
-        private @Nullable Vec3 eye;
+        private @Nullable Object preparedFor;
 
-        DispatcherAim(Level level, Camera camera, EntityRenderDispatcher entityRenderers, BlockEntityRenderDispatcher blockEntityRenderers) {
+        DispatcherCamera(Level level, ViewCamera worldView, SubLevelPlots plots, EntityRenderDispatcher entityRenderers, BlockEntityRenderDispatcher blockEntityRenderers) {
             this.level = level;
-            this.camera = camera;
+            this.worldView = worldView;
+            this.plots = plots;
             this.entityRenderers = entityRenderers;
             this.blockEntityRenderers = blockEntityRenderers;
         }
 
-        void from(Vec3 eye) {
-            if (eye.equals(this.eye)) return;
-            this.eye = eye;
-            ViewCamera viewCamera = new ViewCamera(new Camera(eye.x, eye.y, eye.z, camera.yaw(), camera.pitch()));
-            entityRenderers.prepare(level, viewCamera, null);
-            blockEntityRenderers.prepare(level, viewCamera, null);
+        void prepareFor(BlockPos pos) {
+            SubLevelPlot plot = plots.at(pos);
+            Object frame = plot == null ? WORLD : plot;
+            if (frame == preparedFor) return;
+            preparedFor = frame;
+            ViewCamera view = plots.viewFrom(pos, worldView);
+            entityRenderers.prepare(level, view, null);
+            blockEntityRenderers.prepare(level, view, null);
         }
     }
 

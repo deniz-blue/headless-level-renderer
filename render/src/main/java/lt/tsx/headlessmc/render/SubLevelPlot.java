@@ -12,6 +12,8 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
+import org.joml.Quaterniond;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
 record SubLevelPlot(List<LevelChunk> chunks, LevelLightEngine light, Matrix4dc plotToWorld, AABB worldBounds) {
@@ -33,5 +35,10 @@ record SubLevelPlot(List<LevelChunk> chunks, LevelLightEngine light, Matrix4dc p
     Vec3 toPlot(Vec3 world) {
         Vector3d local = plotToWorld.invert(new Matrix4d()).transformPosition(new Vector3d(world.x, world.y, world.z));
         return new Vec3(local.x, local.y, local.z);
+    }
+
+    ViewCamera toPlot(ViewCamera world) {
+        Quaternionf worldToPlot = new Quaternionf(plotToWorld.getNormalizedRotation(new Quaterniond()).conjugate());
+        return new ViewCamera(toPlot(world.getPosition()), worldToPlot.mul(world.rotation()));
     }
 }

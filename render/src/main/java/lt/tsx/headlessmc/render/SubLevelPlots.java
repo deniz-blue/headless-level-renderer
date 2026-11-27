@@ -68,8 +68,9 @@ final class SubLevelPlots {
         return eyeFor(at(section), eye);
     }
 
-    Vec3 eyeFor(BlockPos pos, Vec3 eye) {
-        return eyeFor(at(pos), eye);
+    ViewCamera viewFrom(BlockPos pos, ViewCamera worldView) {
+        SubLevelPlot plot = at(pos);
+        return plot == null ? worldView : plot.toPlot(worldView);
     }
 
     private static Vec3 eyeFor(@Nullable SubLevelPlot plot, Vec3 eye) {
