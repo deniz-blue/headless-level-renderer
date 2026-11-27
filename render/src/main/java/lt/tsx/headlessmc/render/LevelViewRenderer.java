@@ -230,6 +230,7 @@ final class LevelViewRenderer implements AutoCloseable {
             type.setupRenderState();
             ShaderInstance shader = RenderSystem.getShader();
             if (window != null || shader.SCREEN_SIZE == null) {
+                useUnchangedLightmap(shader);
                 buffer.bind();
                 buffer.drawWithShader(fromTessellationCamera, projection, shader);
             }
@@ -311,10 +312,24 @@ final class LevelViewRenderer implements AutoCloseable {
         lightmap.lightTexture.upload();
     }
 
+    // Sable rewrites the chunk layer vertex shaders: sky light is scaled by SableSkyLightScale and faces are shaded by
+    // SableEnableNormalLighting and SableShadowsEnabled. All three stay 0 unless Sable's own sub-level renderer sets them.
+    private static void useUnchangedLightmap(ShaderInstance shader) {
+        setIfPresent(shader, "SableSkyLightScale", 1.0F);
+        setIfPresent(shader, "SableEnableNormalLighting", 0.0F);
+        setIfPresent(shader, "SableShadowsEnabled", 0.0F);
+    }
+
+    private static void setIfPresent(ShaderInstance shader, String uniform, float value) {
+        Uniform found = shader.getUniform(uniform);
+        if (found != null) found.set(value);
+    }
+
     private void drawLayer(RenderType layer, List<UploadedSection> order, Vec3 eye, Matrix4f modelView, Matrix4f projection, SubLevelPlots plots) {
         layer.setupRenderState();
         ShaderInstance shader = RenderSystem.getShader();
         shader.setDefaultUniforms(VertexFormat.Mode.QUADS, modelView, projection, Minecraft.getInstance().getWindow());
+        useUnchangedLightmap(shader);
         shader.apply();
         Uniform sectionOffset = shader.CHUNK_OFFSET;
         Uniform sectionModelView = shader.MODEL_VIEW_MATRIX;

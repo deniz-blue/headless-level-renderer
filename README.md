@@ -22,6 +22,7 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - an entity or block entity type whose renderer throws is logged once and skipped by every view after that
   - with Sable installed (optional): sublevels' plot chunks, and the block entities and entities in them, are drawn with their pose (`renderPose` on a client, `logicalPose` on a server); mobs and players riding a sublevel are drawn where Sable carries them
     - name tags on a sublevel face the camera, as vanilla's do
+    - Sable's directional shading on sublevels is not applied; plot blocks keep vanilla's fixed face shading
   - on a server: blocks and entities from mods use the mods' resource packs; mods' block entity renderers and model swaps are client setup that a server never runs, so Create's shafts and cogs stand still and use their plain block models
   - with Create on a client: Flywheel must be off (`backend = "flywheel:off"` in `flywheel-client.toml`, a default in `client/defaultconfigs`); with Flywheel on, Create draws its kinetic blocks only through Flywheel and they are missing from pictures
   - on a server: no players; state that only a client animates stays at rest (chest and shulker lids, enchanting table books, `AnimationState` mobs such as wardens, frogs and camels); entities move 20 times a second; no fishing lines
