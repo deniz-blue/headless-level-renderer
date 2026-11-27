@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import lt.tsx.headlessmc.api.Image;
 import lt.tsx.headlessmc.api.Subscription;
@@ -65,6 +66,7 @@ public final class LevelView implements AutoCloseable {
     private final AtomicInteger sectionsMeshing = new AtomicInteger();
     private final AtomicBoolean framePending = new AtomicBoolean();
     private final AtomicBoolean uploadScheduled = new AtomicBoolean();
+    private final AtomicReference<EntityMeshes> tessellatedEntities = new AtomicReference<>();
     private final FrameStatistics.Counters counters = new FrameStatistics.Counters();
     private volatile Camera camera;
     private volatile @Nullable LevelLighting lighting;
@@ -175,7 +177,9 @@ public final class LevelView implements AutoCloseable {
         queueNearestForMeshing(camera);
         lighting = LevelLighting.of(level);
         sky = LevelSky.of(level, camera);
-        if (onlyFrame != null && !onlyFrameRequested && everyColumnCopied && meshPending.isEmpty() && meshQueue.isEmpty() && sectionsMeshing.get() == 0) {
+        boolean drawOnlyFrameNow = onlyFrame != null && !onlyFrameRequested && everyColumnCopied && meshPending.isEmpty() && meshQueue.isEmpty() && sectionsMeshing.get() == 0;
+        if (!level.isClientSide() && (stream != null || drawOnlyFrameNow)) offerEntities(EntityMeshes.tessellate(level, camera, width, height, 1.0F));
+        if (drawOnlyFrameNow) {
             onlyFrameRequested = true;
             renderThread.execute(this::drawOnlyFrame);
         }
@@ -404,15 +408,21 @@ public final class LevelView implements AutoCloseable {
         if (renderer == null) return false;
         Camera camera = this.camera;
         renderer.forgetSectionsOutside(SectionPos.of(BlockPos.containing(camera.x(), camera.y(), camera.z())), DISTANCE_IN_CHUNKS);
-        renderer.draw(camera, lighting, sky, level, entitiesInView(camera), frames);
+        if (level.isClientSide()) offerEntities(EntityMeshes.tessellate(level, camera, width, height, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true)));
+        EntityMeshes entities = tessellatedEntities.getAndSet(null);
+        if (entities != null) renderer.uploadEntities(entities);
+        renderer.draw(camera, lighting, sky, frames);
         counters.frameDrawn(System.nanoTime() - start);
         return true;
     }
 
-    private EntitiesInView entitiesInView(Camera camera) {
-        if (!level.isClientSide()) return EntitiesInView.NONE;
-        ChunkPos centre = new ChunkPos(BlockPos.containing(camera.x(), camera.y(), camera.z()));
-        return EntitiesInView.collect(level, centre, DISTANCE_IN_CHUNKS, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
+    private void offerEntities(EntityMeshes entities) {
+        EntityMeshes superseded = tessellatedEntities.getAndSet(entities);
+        if (superseded != null) superseded.close();
+        if (closed) {
+            EntityMeshes unused = tessellatedEntities.getAndSet(null);
+            if (unused != null) unused.close();
+        }
     }
 
     private void drawOnlyFrame() {
@@ -426,6 +436,8 @@ public final class LevelView implements AutoCloseable {
 
     private void closeOnRenderThread() {
         uploadMeshed(Long.MAX_VALUE);
+        EntityMeshes entities = tessellatedEntities.getAndSet(null);
+        if (entities != null) entities.close();
         if (renderer != null) {
             renderer.close();
             renderer = null;

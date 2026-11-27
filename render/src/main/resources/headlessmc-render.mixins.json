@@ -5,6 +5,8 @@
   "plugin": "lt.tsx.headlessmc.render.server.ClientClassesOnServer",
   "compatibilityLevel": "JAVA_21",
   "server": [
+    "GameRendererMixin",
+    "LivingEntityRendererMixin",
     "ServerChunkCacheMixin"
   ],
   "client": [

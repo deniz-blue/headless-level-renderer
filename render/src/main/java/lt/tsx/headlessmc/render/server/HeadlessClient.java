@@ -3,7 +3,6 @@ package lt.tsx.headlessmc.render.server;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
 import lt.tsx.headlessmc.render.SurfacelessGlContext;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
@@ -18,9 +17,17 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.color.block.BlockColors;
+import com.mojang.authlib.minecraft.UserApiService;
+import net.minecraft.client.color.item.ItemColors;
+import net.minecraft.client.gui.font.FontManager;
+import net.minecraft.client.model.geom.EntityModelSet;
+import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.resources.MapDecorationTextureManager;
+import net.minecraft.client.resources.PaintingTextureManager;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.ClientPackSource;
@@ -107,40 +114,51 @@ public final class HeadlessClient implements Executor {
         Minecraft minecraft = allocateWithoutConstructor(Minecraft.class);
         Minecraft.instance = minecraft;
         minecraft.options = new Options(minecraft, gameDirectory.toFile());
+        minecraft.userPropertiesFuture = CompletableFuture.completedFuture(UserApiService.OFFLINE_PROPERTIES);
         ResourceManager resources = new MultiPackResourceManager(
             PackType.CLIENT_RESOURCES, List.of(ClientPackSource.createVanillaPackSource(gameDirectory.resolve("assets")))
         );
         minecraft.textureManager = new TextureManager(resources);
         ClientExtensionsManager.init();
         DimensionSpecialEffectsManager.init();
+        minecraft.fontManager = new FontManager(minecraft.textureManager);
+        minecraft.font = minecraft.fontManager.createFont();
         BlockColors blockColors = BlockColors.createDefault();
+        minecraft.itemColors = ItemColors.createDefault(blockColors);
         minecraft.modelManager = new ModelManager(minecraft.textureManager, blockColors, minecraft.options.mipmapLevels().get());
-        reload(resources, minecraft.modelManager);
-        reload(resources, new GrassColorReloadListener());
-        reload(resources, new FoliageColorReloadListener());
-        minecraft.blockRenderer = new BlockRenderDispatcher(minecraft.modelManager.getBlockModelShaper(), null, blockColors);
-        reload(resources, minecraft.blockRenderer);
-        GameRenderer gameRenderer = allocateWithoutConstructor(GameRenderer.class);
-        gameRenderer.lightTexture = new LightTexture(gameRenderer, minecraft);
-        minecraft.gameRenderer = gameRenderer;
-        GameRenderer.positionShader = new ShaderInstance(resources, "position", DefaultVertexFormat.POSITION);
-        GameRenderer.positionTexColorShader = new ShaderInstance(resources, "position_tex_color", DefaultVertexFormat.POSITION_TEX_COLOR);
-        GameRenderer.rendertypeSolidShader = new ShaderInstance(resources, "rendertype_solid", DefaultVertexFormat.BLOCK);
-        GameRenderer.rendertypeCutoutMippedShader = new ShaderInstance(resources, "rendertype_cutout_mipped", DefaultVertexFormat.BLOCK);
-        GameRenderer.rendertypeCutoutShader = new ShaderInstance(resources, "rendertype_cutout", DefaultVertexFormat.BLOCK);
-        GameRenderer.rendertypeTranslucentShader = new ShaderInstance(resources, "rendertype_translucent", DefaultVertexFormat.BLOCK);
-        GameRenderer.rendertypeTripwireShader = new ShaderInstance(resources, "rendertype_tripwire", DefaultVertexFormat.BLOCK);
+        minecraft.entityModels = new EntityModelSet();
+        minecraft.blockEntityRenderDispatcher = new BlockEntityRenderDispatcher(
+            minecraft.font, minecraft.entityModels, minecraft::getBlockRenderer, minecraft::getItemRenderer, minecraft::getEntityRenderDispatcher
+        );
+        BlockEntityWithoutLevelRenderer itemBlockEntities = new BlockEntityWithoutLevelRenderer(minecraft.blockEntityRenderDispatcher, minecraft.entityModels);
+        minecraft.itemRenderer = new ItemRenderer(minecraft, minecraft.textureManager, minecraft.modelManager, minecraft.itemColors, itemBlockEntities);
+        minecraft.blockRenderer = new BlockRenderDispatcher(minecraft.modelManager.getBlockModelShaper(), itemBlockEntities, blockColors);
+        minecraft.entityRenderDispatcher = new EntityRenderDispatcher(
+            minecraft, minecraft.textureManager, minecraft.itemRenderer, minecraft.blockRenderer, minecraft.font, minecraft.options, minecraft.entityModels
+        );
+        minecraft.paintingTextures = new PaintingTextureManager(minecraft.textureManager);
+        minecraft.mapDecorationTextures = new MapDecorationTextureManager(minecraft.textureManager);
+        reload(
+            resources,
+            minecraft.fontManager, new GrassColorReloadListener(), new FoliageColorReloadListener(), minecraft.modelManager, minecraft.entityModels,
+            minecraft.blockEntityRenderDispatcher, itemBlockEntities, minecraft.itemRenderer, minecraft.blockRenderer, minecraft.entityRenderDispatcher,
+            minecraft.paintingTextures, minecraft.mapDecorationTextures
+        );
+        minecraft.gameRenderer = new GameRenderer(minecraft, null, resources, null);
+        minecraft.gameRenderer.reloadShaders(resources);
     }
 
-    private void reload(ResourceManager resources, PreparableReloadListener listener) {
-        ReloadInstance reload = SimpleReloadInstance.create(
-            resources, List.of(listener), Util.backgroundExecutor(), tasks::add, CompletableFuture.completedFuture(Unit.INSTANCE), false
-        );
-        while (!reload.isDone()) {
-            Runnable task = pollTask();
-            if (task != null) task.run();
+    private void reload(ResourceManager resources, PreparableReloadListener... listeners) {
+        for (PreparableReloadListener listener : listeners) {
+            ReloadInstance reload = SimpleReloadInstance.create(
+                resources, List.of(listener), Util.backgroundExecutor(), tasks::add, CompletableFuture.completedFuture(Unit.INSTANCE), false
+            );
+            while (!reload.isDone()) {
+                Runnable task = pollTask();
+                if (task != null) task.run();
+            }
+            reload.done().join();
         }
-        reload.done().join();
     }
 
     private Runnable pollTask() {

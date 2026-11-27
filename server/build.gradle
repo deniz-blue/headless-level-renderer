@@ -10,6 +10,7 @@ dependencies {
         additionalRuntimeClasspath "org.lwjgl:${module}:3.3.3"
         additionalRuntimeClasspath "org.lwjgl:${module}:3.3.3:natives-linux"
     }
+    additionalRuntimeClasspath 'com.ibm.icu:icu4j:73.2'
 }
 
 neoForge {

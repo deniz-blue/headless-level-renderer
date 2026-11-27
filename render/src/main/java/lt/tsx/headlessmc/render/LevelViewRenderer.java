@@ -2,6 +2,7 @@ package lt.tsx.headlessmc.render;
 
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.shaders.FogShape;
 import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -14,13 +15,13 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -28,9 +29,6 @@ import lt.tsx.headlessmc.api.Image;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.FogRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
@@ -40,9 +38,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -70,6 +65,8 @@ final class LevelViewRenderer implements AutoCloseable {
     private final Long2ObjectMap<UploadedSection> sections = new Long2ObjectOpenHashMap<>();
     private final FrameReadback readback = new FrameReadback();
     private @Nullable Vec3 lastSortedFrom;
+    private Map<RenderType, VertexBuffer> entityBuffers = new LinkedHashMap<>();
+    private Vec3 entitiesTessellatedFrom = Vec3.ZERO;
 
     private record UploadedSection(SectionPos pos, long version, Map<RenderType, VertexBuffer> layers, MeshData.@Nullable SortState sortState) {
         private void close() {
@@ -135,7 +132,24 @@ final class LevelViewRenderer implements AutoCloseable {
         });
     }
 
-    void draw(Camera camera, LevelLighting lighting, LevelSky sky, Level level, EntitiesInView entities, Consumer<Image> receiver) {
+    void uploadEntities(EntityMeshes meshes) {
+        EntityMeshes.runTextureUploads();
+        Map<RenderType, VertexBuffer> buffers = new LinkedHashMap<>();
+        for (EntityMeshes.Mesh mesh : meshes.meshes()) {
+            VertexBuffer buffer = entityBuffers.remove(mesh.type());
+            if (buffer == null) buffer = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
+            buffer.bind();
+            buffer.upload(mesh.data());
+            mesh.memory().close();
+            buffers.put(mesh.type(), buffer);
+        }
+        VertexBuffer.unbind();
+        entityBuffers.values().forEach(VertexBuffer::close);
+        entityBuffers = buffers;
+        entitiesTessellatedFrom = meshes.camera();
+    }
+
+    void draw(Camera camera, LevelLighting lighting, LevelSky sky, Consumer<Image> receiver) {
         RenderSystem.assertOnRenderThread();
         writeLightmap(lighting);
         Matrix4f projection = projection(target.width, target.height);
@@ -156,7 +170,7 @@ final class LevelViewRenderer implements AutoCloseable {
         RenderSystem.enableCull();
         Comparator<UploadedSection> nearestFirst = Comparator.comparingDouble(section -> section.pos().center().distToCenterSqr(eye));
         for (RenderType layer : RenderType.chunkBufferLayers()) {
-            if (layer == RenderType.translucent()) drawEntities(camera, lighting, level, entities, frustum, modelView);
+            if (layer == RenderType.translucent()) drawEntities(lighting, eye, modelView, projection);
             visible.sort(layer == RenderType.translucent() ? nearestFirst.reversed() : nearestFirst);
             drawLayer(layer, visible, eye, modelView, projection);
         }
@@ -174,6 +188,8 @@ final class LevelViewRenderer implements AutoCloseable {
         readback.close();
         sections.values().forEach(UploadedSection::close);
         sections.clear();
+        entityBuffers.values().forEach(VertexBuffer::close);
+        entityBuffers.clear();
         sortedIndices.close();
         skyVertices.close();
         target.destroyBuffers();
@@ -196,46 +212,24 @@ final class LevelViewRenderer implements AutoCloseable {
         VertexBuffer.unbind();
     }
 
-    private static void drawEntities(Camera camera, LevelLighting lighting, Level level, EntitiesInView entities, Frustum frustum, Matrix4f modelView) {
-        if (entities.isEmpty()) return;
-        Minecraft minecraft = Minecraft.getInstance();
-        ViewCamera viewCamera = new ViewCamera(camera);
-        EntityRenderDispatcher entityRenderers = minecraft.getEntityRenderDispatcher();
-        BlockEntityRenderDispatcher blockEntityRenderers = minecraft.getBlockEntityRenderDispatcher();
-        entityRenderers.prepare(level, viewCamera, null);
-        blockEntityRenderers.prepare(level, viewCamera, null);
+    private void drawEntities(LevelLighting lighting, Vec3 eye, Matrix4f modelView, Matrix4f projection) {
+        if (entityBuffers.isEmpty()) return;
         if (lighting.constantAmbientLight()) Lighting.setupNetherLevel();
         else Lighting.setupLevel();
-        Matrix4fStack view = RenderSystem.getModelViewStack();
-        view.pushMatrix();
-        view.set(modelView);
-        RenderSystem.applyModelViewMatrix();
-        MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
-        PoseStack pose = new PoseStack();
-        float partialTick = entities.partialTick();
-        try {
-            for (Entity entity : entities.entities()) {
-                if (entity.getBoundingBox().contains(camera.x(), camera.y(), camera.z())) continue;
-                if (!entityRenderers.shouldRender(entity, frustum, camera.x(), camera.y(), camera.z())) continue;
-                double x = Mth.lerp(partialTick, entity.xOld, entity.getX()) - camera.x();
-                double y = Mth.lerp(partialTick, entity.yOld, entity.getY()) - camera.y();
-                double z = Mth.lerp(partialTick, entity.zOld, entity.getZ()) - camera.z();
-                float yaw = Mth.lerp(partialTick, entity.yRotO, entity.getYRot());
-                entityRenderers.render(entity, x, y, z, yaw, partialTick, pose, buffers, entityRenderers.getPackedLightCoords(entity, partialTick));
+        Matrix4f fromTessellationCamera = new Matrix4f(modelView).translate(
+            (float) (entitiesTessellatedFrom.x - eye.x), (float) (entitiesTessellatedFrom.y - eye.y), (float) (entitiesTessellatedFrom.z - eye.z)
+        );
+        Window window = Minecraft.getInstance().getWindow();
+        entityBuffers.forEach((type, buffer) -> {
+            type.setupRenderState();
+            ShaderInstance shader = RenderSystem.getShader();
+            if (window != null || shader.SCREEN_SIZE == null) {
+                buffer.bind();
+                buffer.drawWithShader(fromTessellationCamera, projection, shader);
             }
-            for (BlockEntity blockEntity : entities.blockEntities()) {
-                if (!frustum.isVisible(blockEntityRenderers.getRenderer(blockEntity).getRenderBoundingBox(blockEntity))) continue;
-                BlockPos pos = blockEntity.getBlockPos();
-                pose.pushPose();
-                pose.translate(pos.getX() - camera.x(), pos.getY() - camera.y(), pos.getZ() - camera.z());
-                blockEntityRenderers.render(blockEntity, partialTick, pose, buffers);
-                pose.popPose();
-            }
-            buffers.endBatch();
-        } finally {
-            view.popMatrix();
-            RenderSystem.applyModelViewMatrix();
-        }
+            type.clearRenderState();
+        });
+        VertexBuffer.unbind();
     }
 
     private void drawSky(LevelSky sky, Matrix4f modelView) {
