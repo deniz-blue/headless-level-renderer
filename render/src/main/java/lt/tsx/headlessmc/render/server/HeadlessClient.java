@@ -23,6 +23,7 @@ import net.minecraft.client.gui.font.FontManager;
 import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.ItemRenderer;
@@ -118,6 +119,7 @@ public final class HeadlessClient implements Executor {
         Minecraft.instance = minecraft;
         minecraft.options = new Options(minecraft, gameDirectory.toFile());
         minecraft.userPropertiesFuture = CompletableFuture.completedFuture(UserApiService.OFFLINE_PROPERTIES);
+        ItemBlockRenderTypes.setFancy(Minecraft.useFancyGraphics());
         PackRepository packs = new PackRepository(
             new ClientPackSource(gameDirectory.toAbsolutePath().resolve("assets"), LevelStorageSource.parseValidator(gameDirectory.resolve("allowed_symlinks.txt")))
         );
