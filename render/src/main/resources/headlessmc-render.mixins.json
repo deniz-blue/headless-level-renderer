@@ -4,7 +4,12 @@
   "package": "lt.tsx.headlessmc.render.mixin",
   "plugin": "lt.tsx.headlessmc.render.server.ClientClassesOnServer",
   "compatibilityLevel": "JAVA_21",
-  "server": [],
+  "server": [
+    "ServerChunkCacheMixin"
+  ],
+  "client": [
+    "LevelRendererMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

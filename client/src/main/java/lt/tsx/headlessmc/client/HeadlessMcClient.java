@@ -8,7 +8,7 @@ import java.util.List;
 import lt.tsx.headlessmc.api.Extension;
 import lt.tsx.headlessmc.mcp.McpServer;
 import lt.tsx.headlessmc.mcp.SessionTools;
-import lt.tsx.headlessmc.render.client.ClientPictures;
+import lt.tsx.headlessmc.render.LevelViews;
 import lt.tsx.headlessmc.session.Extensions;
 import lt.tsx.headlessmc.session.HandlerRegistry;
 import net.minecraft.client.Minecraft;
@@ -52,7 +52,7 @@ public final class HeadlessMcClient {
             minecraft.level.pollLightUpdates();
             minecraft.level.getChunkSource().getLightEngine().runLightUpdates();
         }
-        ClientPictures.renderWaiting();
+        LevelViews.tickClientViews();
     }
 
     private static void startMcp(int port, String version) {

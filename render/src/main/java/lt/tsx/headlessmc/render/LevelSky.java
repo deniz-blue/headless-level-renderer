@@ -26,7 +26,7 @@ public record LevelSky(DimensionSpecialEffects.SkyType type, Vec3 skyColour, Vec
             (x, y, z) -> effects.getBrightnessDependentFogColor(Vec3.fromRGB24(biomes.getNoiseBiomeAtQuart(x, y, z).value().getFogColor()), daylight)
         );
         fog = withSunrise(level, effects, camera, timeOfDay, fog);
-        float skyShare = 1.0F - (float) Math.pow(0.25F + 0.75F * SectionMeshes.DISTANCE_IN_CHUNKS / 32.0F, 0.25);
+        float skyShare = 1.0F - (float) Math.pow(0.25F + 0.75F * LevelView.DISTANCE_IN_CHUNKS / 32.0F, 0.25);
         fog = fog.add(sky.subtract(fog).scale(skyShare));
         float rain = level.getRainLevel(1.0F);
         fog = fog.multiply(1.0F - rain * 0.5F, 1.0F - rain * 0.5F, 1.0F - rain * 0.4F);

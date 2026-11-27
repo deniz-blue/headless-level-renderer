@@ -3,7 +3,7 @@ package lt.tsx.headlessmc.render;
 import net.minecraft.client.renderer.chunk.RenderChunkRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.LightLayer;
@@ -17,21 +17,47 @@ import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
 import org.jetbrains.annotations.Nullable;
 
 final class LevelSectionRegion extends RenderChunkRegion {
-    private final BlockAndTintGetter level;
+    private static final int SIDE = 3;
 
-    LevelSectionRegion(BlockAndTintGetter level) {
+    private final SectionCopies copies;
+    private final int firstX;
+    private final int firstY;
+    private final int firstZ;
+    private final SectionCopies.SectionCopy[] neighbourhood = new SectionCopies.SectionCopy[SIDE * SIDE * SIDE];
+
+    LevelSectionRegion(SectionCopies copies, SectionPos section) {
         super(null, 0, 0, null, ModelDataManager.EMPTY_SNAPSHOT);
-        this.level = level;
+        this.copies = copies;
+        this.firstX = section.x() - 1;
+        this.firstY = section.y() - 1;
+        this.firstZ = section.z() - 1;
+        for (int x = 0; x < SIDE; x++) {
+            for (int y = 0; y < SIDE; y++) {
+                for (int z = 0; z < SIDE; z++) neighbourhood[index(x, y, z)] = copies.section(firstX + x, firstY + y, firstZ + z);
+            }
+        }
+    }
+
+    private static int index(int x, int y, int z) {
+        return (x * SIDE + y) * SIDE + z;
+    }
+
+    private SectionCopies.@Nullable SectionCopy sectionAt(BlockPos pos) {
+        int x = SectionPos.blockToSectionCoord(pos.getX()) - firstX;
+        int y = SectionPos.blockToSectionCoord(pos.getY()) - firstY;
+        int z = SectionPos.blockToSectionCoord(pos.getZ()) - firstZ;
+        if (x < 0 || x >= SIDE || y < 0 || y >= SIDE || z < 0 || z >= SIDE) return copies.sectionAt(pos);
+        return neighbourhood[index(x, y, z)];
     }
 
     @Override
     public BlockState getBlockState(BlockPos pos) {
-        return level.getBlockState(pos);
+        return SectionCopies.blockState(sectionAt(pos), pos);
     }
 
     @Override
     public FluidState getFluidState(BlockPos pos) {
-        return level.getFluidState(pos);
+        return getBlockState(pos).getFluidState();
     }
 
     @Override
@@ -41,42 +67,44 @@ final class LevelSectionRegion extends RenderChunkRegion {
 
     @Override
     public float getShade(Direction direction, boolean shade) {
-        return level.getShade(direction, shade);
+        return copies.shade(direction, shade);
     }
 
     @Override
     public float getShade(float normalX, float normalY, float normalZ, boolean shade) {
-        return level.getShade(normalX, normalY, normalZ, shade);
+        return copies.shade(normalX, normalY, normalZ, shade);
     }
 
     @Override
     public LevelLightEngine getLightEngine() {
-        return level.getLightEngine();
+        return copies.getLightEngine();
     }
 
     @Override
     public int getBrightness(LightLayer layer, BlockPos pos) {
-        return level.getBrightness(layer, pos);
+        SectionCopies.SectionCopy section = sectionAt(pos);
+        return layer == LightLayer.SKY ? copies.skyLight(section, pos) : SectionCopies.blockLight(section, pos);
     }
 
     @Override
     public int getRawBrightness(BlockPos pos, int darkening) {
-        return level.getRawBrightness(pos, darkening);
+        SectionCopies.SectionCopy section = sectionAt(pos);
+        return Math.max(SectionCopies.blockLight(section, pos), copies.skyLight(section, pos) - darkening);
     }
 
     @Override
     public int getBlockTint(BlockPos pos, ColorResolver resolver) {
-        return level.getBlockTint(pos, resolver);
+        return copies.getBlockTint(pos, resolver);
     }
 
     @Override
     public int getMinBuildHeight() {
-        return level.getMinBuildHeight();
+        return copies.getMinBuildHeight();
     }
 
     @Override
     public int getHeight() {
-        return level.getHeight();
+        return copies.getHeight();
     }
 
     @Override
@@ -86,6 +114,6 @@ final class LevelSectionRegion extends RenderChunkRegion {
 
     @Override
     public @Nullable AuxiliaryLightManager getAuxLightManager(ChunkPos pos) {
-        return level.getAuxLightManager(pos);
+        return null;
     }
 }

@@ -1,0 +1,115 @@
+package lt.tsx.headlessmc.render;
+
+import com.mojang.logging.LogUtils;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import lt.tsx.headlessmc.api.Image;
+import lt.tsx.headlessmc.render.server.HeadlessClient;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import org.slf4j.Logger;
+
+public final class LevelViews {
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final List<LevelView> OPEN = new CopyOnWriteArrayList<>();
+    private static final int CLIENT_LOOPS_PER_FRAME = 4;
+    private static final int UNLIMITED_FRAMES_PER_SECOND = 260;
+    private static HeadlessClient serverRenderThread;
+    private static int clientStreams;
+
+    private LevelViews() {
+    }
+
+    public static LevelView open(Level level, Camera camera, int width, int height) {
+        LevelView view = LevelView.streaming(level, camera, width, height, renderThreadFor(level));
+        OPEN.add(view);
+        return view;
+    }
+
+    static CompletableFuture<Image> picture(Level level, Camera camera, int width, int height) {
+        long start = System.nanoTime();
+        LevelView view = LevelView.picture(level, camera, width, height, renderThreadFor(level));
+        OPEN.add(view);
+        return view.onlyFrame().whenComplete((image, failure) -> {
+            LOGGER.info("Picture took {} ms on the game thread, {} ms in all", view.gameThreadNanos() / 1_000_000, (System.nanoTime() - start) / 1_000_000);
+            view.close();
+        });
+    }
+
+    public static void tickServerViews() {
+        if (serverRenderThread == null) return;
+        serverRenderThread.startFailure().ifPresent(failure -> OPEN.forEach(view -> view.fail(failure)));
+        if (!serverRenderThread.isStarted()) return;
+        for (LevelView view : OPEN) if (view.level instanceof ServerLevel) tick(view);
+    }
+
+    public static void tickClientViews() {
+        Level current = Minecraft.getInstance().level;
+        for (LevelView view : OPEN) {
+            if (!(view.level instanceof ClientLevel)) continue;
+            if (view.level != current) view.close();
+            tick(view);
+        }
+    }
+
+    public static void sectionChanged(Level level, int sectionX, int sectionY, int sectionZ) {
+        if (OPEN.isEmpty()) return;
+        long section = SectionPos.asLong(sectionX, sectionY, sectionZ);
+        for (LevelView view : OPEN) if (view.level == level) view.sectionChanged(section);
+    }
+
+    // LevelRenderer.setBlockDirty: a block change can change the meshes of every section within one block of it.
+    public static void blockChanged(Level level, BlockPos pos) {
+        if (OPEN.isEmpty()) return;
+        for (int x = SectionPos.blockToSectionCoord(pos.getX() - 1); x <= SectionPos.blockToSectionCoord(pos.getX() + 1); x++) {
+            for (int y = SectionPos.blockToSectionCoord(pos.getY() - 1); y <= SectionPos.blockToSectionCoord(pos.getY() + 1); y++) {
+                for (int z = SectionPos.blockToSectionCoord(pos.getZ() - 1); z <= SectionPos.blockToSectionCoord(pos.getZ() + 1); z++) {
+                    sectionChanged(level, x, y, z);
+                }
+            }
+        }
+    }
+
+    private static void tick(LevelView view) {
+        if (view.isClosed()) {
+            OPEN.remove(view);
+            view.releaseChunks();
+            return;
+        }
+        try {
+            view.tick();
+        } catch (RuntimeException e) {
+            LOGGER.error("A level view failed on the game thread", e);
+            view.fail(e);
+        }
+    }
+
+    static void clientStreamStarted(int framesPerSecond) {
+        clientStreams++;
+        Minecraft minecraft = Minecraft.getInstance();
+        int loops = Math.min(UNLIMITED_FRAMES_PER_SECOND, framesPerSecond * CLIENT_LOOPS_PER_FRAME);
+        if (minecraft.getWindow().getFramerateLimit() < loops) minecraft.getWindow().setFramerateLimit(loops);
+    }
+
+    static void clientStreamStopped() {
+        if (--clientStreams > 0) return;
+        Minecraft minecraft = Minecraft.getInstance();
+        minecraft.getWindow().setFramerateLimit(minecraft.options.framerateLimit().get());
+    }
+
+    private static Executor renderThreadFor(Level level) {
+        if (level instanceof ServerLevel server) return serverRenderThread(server);
+        return Minecraft.getInstance();
+    }
+
+    private static synchronized HeadlessClient serverRenderThread(ServerLevel level) {
+        if (serverRenderThread == null) serverRenderThread = HeadlessClient.start(level.getServer().getServerDirectory());
+        return serverRenderThread;
+    }
+}

@@ -3,8 +3,6 @@ package lt.tsx.headlessmc.render;
 import lt.tsx.headlessmc.api.Extension;
 import lt.tsx.headlessmc.api.Registry;
 import lt.tsx.headlessmc.api.Session;
-import lt.tsx.headlessmc.render.client.ClientPictures;
-import lt.tsx.headlessmc.render.server.PictureQueue;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
@@ -15,11 +13,11 @@ public final class RenderExtension implements Extension {
     public void register(Registry registry) {
         registry.onRead(Picture.class, ServerLevel.class, (session, picture) -> {
             ServerLevel level = session.unwrap(ServerLevel.class).orElseThrow();
-            return PictureQueue.SERVER.add(level, camera(session, picture), picture.width(), picture.height());
+            return LevelViews.picture(level, camera(session, picture), picture.width(), picture.height());
         });
         registry.onRead(Picture.class, ClientLevel.class, (session, picture) -> {
             ClientLevel level = session.unwrap(ClientLevel.class).orElseThrow(() -> new IllegalStateException(session.name() + " is not in a level"));
-            return ClientPictures.afterNextTick(level, camera(session, picture), picture.width(), picture.height());
+            return LevelViews.picture(level, camera(session, picture), picture.width(), picture.height());
         });
     }
 

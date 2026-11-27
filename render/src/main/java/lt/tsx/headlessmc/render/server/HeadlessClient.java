@@ -8,11 +8,12 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -42,7 +43,7 @@ import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
 import sun.misc.Unsafe;
 
-public final class HeadlessClient {
+public final class HeadlessClient implements Executor {
     private static final Logger LOGGER = LogUtils.getLogger();
     private final BlockingQueue<Runnable> tasks = new LinkedBlockingQueue<>();
     private final CompletableFuture<Void> started = new CompletableFuture<>();
@@ -59,21 +60,22 @@ public final class HeadlessClient {
     }
 
     public boolean isStarted() {
-        return started.isDone();
+        return started.isDone() && !started.isCompletedExceptionally();
     }
 
-    public <T> CompletableFuture<T> submit(Supplier<T> task) {
-        return started.thenCompose(ignored -> {
-            CompletableFuture<T> result = new CompletableFuture<>();
-            tasks.add(() -> {
-                try {
-                    result.complete(task.get());
-                } catch (Throwable e) {
-                    result.completeExceptionally(e);
-                }
-            });
-            return result;
-        });
+    public Optional<Throwable> startFailure() {
+        return started.handle((ignored, failure) -> Optional.ofNullable(failure)).getNow(Optional.empty());
+    }
+
+    @Override
+    public void execute(Runnable task) {
+        started.thenRun(() -> tasks.add(() -> {
+            try {
+                task.run();
+            } catch (RuntimeException e) {
+                LOGGER.error("A task on the headless client render thread failed", e);
+            }
+        }));
     }
 
     private void run(Path gameDirectory) {

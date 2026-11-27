@@ -1,6 +1,7 @@
 package lt.tsx.headlessmc.render.server;
 
 import java.lang.reflect.Method;
+import lt.tsx.headlessmc.render.LevelViews;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -12,7 +13,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public final class ServerRendering {
     public ServerRendering(IEventBus modBus) {
         modBus.addListener(RegisterClientExtensionsEvent.class, ServerRendering::registerNeoForgeFluidTextures);
-        NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> PictureQueue.SERVER.tick());
+        NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> LevelViews.tickServerViews());
     }
 
     private static void registerNeoForgeFluidTextures(RegisterClientExtensionsEvent event) {

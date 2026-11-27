@@ -21,6 +21,11 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - heights, biome colours (no blending between biomes), light, sky and fog come from the level as vanilla computes them; no sun, moon, stars or clouds
   - on a server level: the chunks it needs are loaded through the level's chunk source, generated if they never were, before the copy
   - on a joined client: only the chunks it has loaded
+  - `LevelViews.open(level, camera, width, height) -> LevelView` for a moving camera: `moveCamera(camera)` from any thread, `stream(framesPerSecond, frame -> ...) -> Subscription`, `takeStatistics() -> FrameStatistics`, `close()`
+  - a view copies a section once when it comes into range and again when a block or its light changes; each game tick spends at most 3 ms copying new columns
+  - sections are meshed on a worker pool and kept on the GPU between frames; a frame draws them and reads its pixels back without waiting for the GPU
+  - frames reach the consumer in order on one delivery thread; a frame still waiting when the next is due is dropped
+  - while a client view streams, the client's loop runs at up to four times the stream's frame rate
 - `install`: Mojang version manifest -> client jar, libraries, asset index and objects, each checked against its SHA-1
   - `Installer.mojang(root).install("1.21.1") -> Installation(version, classpath, mainClass, assetsFolder, assetIndex)`
   - layout under root: `versions/V/V.json`, `versions/V/V.jar`, `libraries/...`, `assets/indexes`, `assets/objects`
@@ -49,7 +54,7 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - a session that does not support the action, or is closed, fails the stage with `UnsupportedOperationException` or `IllegalStateException`
 - `read` blocks until the value is ready
   - on the game thread it throws `IllegalStateException`
-  - `Picture` copies the blocks, biomes and light it needs at the end of a game tick that ended after `read` was called (server tick, or client tick on a client), then meshes and draws off that thread; a server works on one picture at a time
+  - `Picture` is a view that draws one frame once every section in sight is copied, meshed and uploaded; copying starts at the end of the first game tick after `read` was called (server tick, or client tick on a client)
   - closing the session fails reads that are waiting
 - `subscribe` starts the event's source on first use; a `perform` called after `subscribe` returns is seen by it
 - Listeners run on the session's network thread, one at a time, in packet arrival order; they must not block or call `read`; a listener that throws is logged and the rest still run
