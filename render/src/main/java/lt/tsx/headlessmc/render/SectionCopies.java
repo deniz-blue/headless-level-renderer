@@ -72,13 +72,12 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
         return maxSection;
     }
 
-    void copyColumn(Level level, LevelChunk chunk) {
-        for (int y = minSection; y < maxSection; y++) copySection(level, chunk, y);
+    void copyColumn(LevelLightEngine light, LevelChunk chunk) {
+        for (int y = minSection; y < maxSection; y++) copySection(light, chunk, y);
     }
 
-    void copySection(Level level, LevelChunk chunk, int sectionY) {
+    void copySection(LevelLightEngine light, LevelChunk chunk, int sectionY) {
         LevelChunkSection section = chunk.getSections()[sectionY - minSection];
-        LevelLightEngine light = level.getLightEngine();
         SectionPos pos = SectionPos.of(chunk.getPos(), sectionY);
         DataLayer blockLight = light.getLayerListener(LightLayer.BLOCK).getDataLayerData(pos);
         DataLayer skyLight = null;

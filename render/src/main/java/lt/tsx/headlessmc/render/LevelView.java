@@ -1,6 +1,10 @@
 package lt.tsx.headlessmc.render;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
@@ -35,6 +39,8 @@ import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -67,6 +73,7 @@ public final class LevelView implements AutoCloseable {
     private final AtomicBoolean framePending = new AtomicBoolean();
     private final AtomicBoolean uploadScheduled = new AtomicBoolean();
     private final AtomicReference<EntityMeshes> tessellatedEntities = new AtomicReference<>();
+    private volatile Long2ObjectMap<SubLevelPlot> plotOfColumn = Long2ObjectMaps.emptyMap();
     private final FrameStatistics.Counters counters = new FrameStatistics.Counters();
     private volatile Camera camera;
     private volatile @Nullable LevelLighting lighting;
@@ -172,6 +179,7 @@ public final class LevelView implements AutoCloseable {
         keepChunksLoaded(centre);
         forgetColumnsOutside(centre);
         copyChangedSections();
+        copySubLevelPlots(camera);
         boolean everyColumnCopied = copyNewColumns(centre, start);
         markCompleteColumnsForMeshing(centre);
         queueNearestForMeshing(camera);
@@ -206,11 +214,11 @@ public final class LevelView implements AutoCloseable {
 
     private void forgetColumnsOutside(ChunkPos centre) {
         copiedColumns.removeIf((long column) -> {
-            boolean outside = chunkDistance(column, centre) > COPY_DISTANCE_IN_CHUNKS;
+            boolean outside = !plotOfColumn.containsKey(column) && chunkDistance(column, centre) > COPY_DISTANCE_IN_CHUNKS;
             if (outside) copies.forgetColumn(ChunkPos.getX(column), ChunkPos.getZ(column));
             return outside;
         });
-        meshedColumns.removeIf((long column) -> chunkDistance(column, centre) > DISTANCE_IN_CHUNKS);
+        meshedColumns.removeIf((long column) -> !plotOfColumn.containsKey(column) && chunkDistance(column, centre) > DISTANCE_IN_CHUNKS);
         meshPending.removeIf((long section) -> !meshedColumns.contains(ChunkPos.asLong(SectionPos.x(section), SectionPos.z(section))));
     }
 
@@ -226,7 +234,8 @@ public final class LevelView implements AutoCloseable {
             if (!copiedColumns.contains(column) || y < copies.minSection() || y >= copies.maxSection()) continue;
             LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
             if (chunk == null) continue;
-            copies.copySection(level, chunk, y);
+            SubLevelPlot plot = plotOfColumn.get(column);
+            copies.copySection(plot == null ? level.getLightEngine() : plot.light(), chunk, y);
             if (meshedColumns.contains(column)) markForMeshing(section);
         }
     }
@@ -247,7 +256,7 @@ public final class LevelView implements AutoCloseable {
                 if (level instanceof ServerLevel) everyColumnCopied = false;
                 continue;
             }
-            copies.copyColumn(level, chunk);
+            copies.copyColumn(level.getLightEngine(), chunk);
             copiedColumns.add(column.toLong());
         }
         return everyColumnCopied;
@@ -259,12 +268,51 @@ public final class LevelView implements AutoCloseable {
                 long column = ChunkPos.asLong(x, z);
                 if (meshedColumns.contains(column) || !neighbourhoodCopied(x, z)) continue;
                 meshedColumns.add(column);
-                for (int y = copies.minSection(); y < copies.maxSection(); y++) {
-                    SectionCopies.SectionCopy copy = copies.section(x, y, z);
-                    if (copy != null && !copy.isAir()) meshPending.add(SectionPos.asLong(x, y, z));
-                }
+                markColumnForMeshing(x, z);
             }
         }
+    }
+
+    private void markColumnForMeshing(int x, int z) {
+        for (int y = copies.minSection(); y < copies.maxSection(); y++) {
+            SectionCopies.SectionCopy copy = copies.section(x, y, z);
+            if (copy != null && !copy.isAir()) meshPending.add(SectionPos.asLong(x, y, z));
+        }
+    }
+
+    private void copySubLevelPlots(Camera camera) {
+        double reach = DISTANCE_IN_CHUNKS * 16.0;
+        AABB range = new AABB(camera.x() - reach, camera.y() - reach, camera.z() - reach, camera.x() + reach, camera.y() + reach, camera.z() + reach);
+        Long2ObjectMap<SubLevelPlot> plots = new Long2ObjectOpenHashMap<>();
+        for (SubLevelPlot plot : SubLevelPlot.inLevel(level, 1.0F)) {
+            if (!plot.worldBounds().intersects(range)) continue;
+            for (LevelChunk chunk : plot.chunks()) {
+                long column = chunk.getPos().toLong();
+                plots.put(column, plot);
+                if (copiedColumns.add(column)) copies.copyColumn(plot.light(), chunk);
+            }
+        }
+        for (long column : plotOfColumn.keySet()) if (!plots.containsKey(column)) forgetColumn(column);
+        plotOfColumn = plots;
+        for (long column : plots.keySet()) if (meshedColumns.add(column)) markColumnForMeshing(ChunkPos.getX(column), ChunkPos.getZ(column));
+    }
+
+    private void forgetColumn(long column) {
+        copies.forgetColumn(ChunkPos.getX(column), ChunkPos.getZ(column));
+        copiedColumns.remove(column);
+        meshedColumns.remove(column);
+        meshPending.removeIf((long section) -> ChunkPos.asLong(SectionPos.x(section), SectionPos.z(section)) == column);
+    }
+
+    private Vec3 worldCentre(SectionPos section) {
+        SubLevelPlot plot = plotOfColumn.get(ChunkPos.asLong(section.x(), section.z()));
+        return plot == null ? Vec3.atCenterOf(section.center()) : plot.toWorld(section);
+    }
+
+    private VertexSorting sortingFrom(Camera camera, SectionPos section) {
+        SubLevelPlot plot = plotOfColumn.get(ChunkPos.asLong(section.x(), section.z()));
+        Vec3 eye = plot == null ? new Vec3(camera.x(), camera.y(), camera.z()) : plot.toPlot(camera.x(), camera.y(), camera.z());
+        return LevelViewRenderer.sortingFrom(eye, section);
     }
 
     private boolean neighbourhoodCopied(int chunkX, int chunkZ) {
@@ -291,15 +339,13 @@ public final class LevelView implements AutoCloseable {
         while (pending.hasNext()) {
             long key = pending.nextLong();
             SectionPos pos = SectionPos.of(key);
-            boolean visible = LevelViewRenderer.isVisible(frustum, pos);
+            Vec3 centre = worldCentre(pos);
+            boolean visible = frustum.isVisible(new AABB(centre, centre).inflate(LevelViewRenderer.SECTION_REACH));
             if (onlyFrame != null && !visible) {
                 pending.remove();
                 continue;
             }
-            double dx = pos.center().getX() - camera.x();
-            double dy = pos.center().getY() - camera.y();
-            double dz = pos.center().getZ() - camera.z();
-            nearest.add(new PendingSection(key, visible, dx * dx + dy * dy + dz * dz));
+            nearest.add(new PendingSection(key, visible, centre.distanceToSqr(camera.x(), camera.y(), camera.z())));
             if (nearest.size() > QUEUED_SECTIONS) nearest.poll();
         }
         List<PendingSection> order = new ArrayList<>(nearest);
@@ -328,7 +374,7 @@ public final class LevelView implements AutoCloseable {
 
     private void startMeshing(SectionPos pos, Camera camera, SectionBufferBuilderPack pack) {
         long version = NEXT_MESH_VERSION.incrementAndGet();
-        SectionMeshing.mesh(copies, pos, LevelViewRenderer.sortingFrom(camera, pos), pack).whenComplete((results, failure) -> {
+        SectionMeshing.mesh(copies, pos, sortingFrom(camera, pos), pack).whenComplete((results, failure) -> {
             if (failure != null) {
                 LOGGER.error("Meshing section {} failed", pos, failure);
                 pack.discardAll();
@@ -407,13 +453,24 @@ public final class LevelView implements AutoCloseable {
         LevelViewRenderer renderer = renderer();
         if (renderer == null) return false;
         Camera camera = this.camera;
-        renderer.forgetSectionsOutside(SectionPos.of(BlockPos.containing(camera.x(), camera.y(), camera.z())), DISTANCE_IN_CHUNKS);
-        if (level.isClientSide()) offerEntities(EntityMeshes.tessellate(level, camera, width, height, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true)));
+        Long2ObjectMap<SubLevelPlot> plots = plotOfColumn;
+        if (level.isClientSide()) {
+            float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+            plots = byColumn(SubLevelPlot.inLevel(level, partialTick));
+            offerEntities(EntityMeshes.tessellate(level, camera, width, height, partialTick));
+        }
+        renderer.forgetSectionsOutside(SectionPos.of(BlockPos.containing(camera.x(), camera.y(), camera.z())), DISTANCE_IN_CHUNKS, plots);
         EntityMeshes entities = tessellatedEntities.getAndSet(null);
         if (entities != null) renderer.uploadEntities(entities);
-        renderer.draw(camera, lighting, sky, frames);
+        renderer.draw(camera, lighting, sky, plots, frames);
         counters.frameDrawn(System.nanoTime() - start);
         return true;
+    }
+
+    private static Long2ObjectMap<SubLevelPlot> byColumn(List<SubLevelPlot> plots) {
+        Long2ObjectMap<SubLevelPlot> byColumn = new Long2ObjectOpenHashMap<>();
+        for (SubLevelPlot plot : plots) for (long column : plot.columns()) byColumn.put(column, plot);
+        return byColumn;
     }
 
     private void offerEntities(EntityMeshes entities) {
