@@ -33,11 +33,14 @@ import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.ClientPackSource;
 import net.minecraft.client.resources.model.ModelManager;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.packs.resources.ReloadInstance;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleReloadInstance;
+import net.minecraft.world.level.storage.LevelStorageSource;
+import net.neoforged.neoforge.resource.ResourcePackLoader;
 import net.minecraft.util.Unit;
 import net.neoforged.fml.config.ConfigTracker;
 import net.neoforged.fml.config.ModConfig;
@@ -115,9 +118,12 @@ public final class HeadlessClient implements Executor {
         Minecraft.instance = minecraft;
         minecraft.options = new Options(minecraft, gameDirectory.toFile());
         minecraft.userPropertiesFuture = CompletableFuture.completedFuture(UserApiService.OFFLINE_PROPERTIES);
-        ResourceManager resources = new MultiPackResourceManager(
-            PackType.CLIENT_RESOURCES, List.of(ClientPackSource.createVanillaPackSource(gameDirectory.resolve("assets")))
+        PackRepository packs = new PackRepository(
+            new ClientPackSource(gameDirectory.toAbsolutePath().resolve("assets"), LevelStorageSource.parseValidator(gameDirectory.resolve("allowed_symlinks.txt")))
         );
+        ResourcePackLoader.populatePackRepository(packs, PackType.CLIENT_RESOURCES, false);
+        packs.reload();
+        ResourceManager resources = new MultiPackResourceManager(PackType.CLIENT_RESOURCES, packs.openAllSelected());
         minecraft.textureManager = new TextureManager(resources);
         ClientExtensionsManager.init();
         DimensionSpecialEffectsManager.init();
