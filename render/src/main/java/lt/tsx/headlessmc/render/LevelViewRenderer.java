@@ -17,7 +17,6 @@ import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.math.Axis;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
-import net.minecraft.world.level.ChunkPos;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -42,7 +41,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Matrix4fStack;
@@ -129,9 +127,9 @@ final class LevelViewRenderer implements AutoCloseable {
         sections.put(key, new UploadedSection(meshed.pos(), meshed.version(), layers, meshed.results().transparencyState));
     }
 
-    void forgetSectionsOutside(SectionPos centre, int distanceInChunks, Long2ObjectMap<SubLevelPlot> plots) {
+    void forgetSectionsOutside(SectionPos centre, int distanceInChunks, SubLevelPlots plots) {
         sections.values().removeIf(section -> {
-            boolean outside = plotOf(section, plots) == null && Math.max(Math.abs(section.pos().x() - centre.x()), Math.abs(section.pos().z() - centre.z())) > distanceInChunks;
+            boolean outside = plots.at(section.pos()) == null && Math.max(Math.abs(section.pos().x() - centre.x()), Math.abs(section.pos().z() - centre.z())) > distanceInChunks;
             if (outside) section.close();
             return outside;
         });
@@ -154,11 +152,7 @@ final class LevelViewRenderer implements AutoCloseable {
         entitiesTessellatedFrom = meshes.camera();
     }
 
-    private static @Nullable SubLevelPlot plotOf(UploadedSection section, Long2ObjectMap<SubLevelPlot> plots) {
-        return plots.get(ChunkPos.asLong(section.pos().x(), section.pos().z()));
-    }
-
-    void draw(Camera camera, LevelLighting lighting, LevelSky sky, Long2ObjectMap<SubLevelPlot> plots, Consumer<Image> receiver) {
+    void draw(Camera camera, LevelLighting lighting, LevelSky sky, SubLevelPlots plots, Consumer<Image> receiver) {
         RenderSystem.assertOnRenderThread();
         writeLightmap(lighting);
         Matrix4f projection = projection(target.width, target.height);
@@ -168,9 +162,8 @@ final class LevelViewRenderer implements AutoCloseable {
         Frustum frustum = frustum(camera, target.width, target.height);
         List<UploadedSection> visible = new ArrayList<>();
         for (UploadedSection section : sections.values()) {
-            SubLevelPlot plot = plotOf(section, plots);
-            Vec3 centre = plot == null ? null : plot.toWorld(section.pos());
-            if (plot == null ? isVisible(frustum, section.pos()) : frustum.isVisible(new AABB(centre, centre).inflate(SECTION_REACH))) visible.add(section);
+            Vec3 centre = plots.worldCentre(section.pos());
+            if (plots.at(section.pos()) == null ? isVisible(frustum, section.pos()) : frustum.isVisible(new AABB(centre, centre).inflate(SECTION_REACH))) visible.add(section);
         }
         RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
         Vec3 fog = sky.fogColour();
@@ -318,7 +311,7 @@ final class LevelViewRenderer implements AutoCloseable {
         lightmap.lightTexture.upload();
     }
 
-    private void drawLayer(RenderType layer, List<UploadedSection> order, Vec3 eye, Matrix4f modelView, Matrix4f projection, Long2ObjectMap<SubLevelPlot> plots) {
+    private void drawLayer(RenderType layer, List<UploadedSection> order, Vec3 eye, Matrix4f modelView, Matrix4f projection, SubLevelPlots plots) {
         layer.setupRenderState();
         ShaderInstance shader = RenderSystem.getShader();
         shader.setDefaultUniforms(VertexFormat.Mode.QUADS, modelView, projection, Minecraft.getInstance().getWindow());
@@ -330,11 +323,10 @@ final class LevelViewRenderer implements AutoCloseable {
             VertexBuffer buffer = section.layers().get(layer);
             if (buffer == null) continue;
             BlockPos origin = section.pos().origin();
-            SubLevelPlot plot = plotOf(section, plots);
+            SubLevelPlot plot = plots.at(section.pos());
             Vector3f offset = new Vector3f();
             if (plot != null && sectionModelView != null) {
-                Matrix4d plotSectionToView = new Matrix4d(modelView).translate(-eye.x, -eye.y, -eye.z).mul(plot.plotToWorld()).translate(origin.getX(), origin.getY(), origin.getZ());
-                sectionModelView.set(new Matrix4f(plotSectionToView));
+                sectionModelView.set(new Matrix4f(modelView).mul(plot.cameraRelative(eye, origin)));
                 sectionModelView.upload();
                 placedOnPlot = true;
             } else {

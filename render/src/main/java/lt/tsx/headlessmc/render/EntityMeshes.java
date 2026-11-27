@@ -9,6 +9,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.logging.LogUtils;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongList;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,6 +36,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
@@ -45,10 +48,10 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
     record Mesh(RenderType type, MeshData data, ByteBufferBuilder memory) {
     }
 
-    static EntityMeshes tessellate(Level level, Camera camera, int width, int height, float partialTick) {
+    static EntityMeshes tessellate(Level level, Camera camera, int width, int height, float partialTick, SubLevelPlots plots) {
         try {
             while (true) {
-                EntityMeshes meshes = tessellateSkippingFailedTypes(level, camera, width, height, partialTick);
+                EntityMeshes meshes = tessellateSkippingFailedTypes(level, camera, width, height, partialTick, plots);
                 if (meshes != null) return meshes;
             }
         } finally {
@@ -79,15 +82,14 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         if (!calls.isEmpty()) TEXTURE_UPLOADS.add(() -> calls.forEach(RenderCall::execute));
     }
 
-    private static EntityMeshes tessellateSkippingFailedTypes(Level level, Camera camera, int width, int height, float partialTick) {
+    private static EntityMeshes tessellateSkippingFailedTypes(Level level, Camera camera, int width, int height, float partialTick, SubLevelPlots plots) {
         Minecraft minecraft = Minecraft.getInstance();
         EntityRenderDispatcher entityRenderers = minecraft.getEntityRenderDispatcher();
         BlockEntityRenderDispatcher blockEntityRenderers = minecraft.getBlockEntityRenderDispatcher();
-        ViewCamera viewCamera = new ViewCamera(camera);
-        entityRenderers.prepare(level, viewCamera, null);
-        blockEntityRenderers.prepare(level, viewCamera, null);
+        Vec3 eye = new Vec3(camera.x(), camera.y(), camera.z());
+        DispatcherAim aim = new DispatcherAim(level, camera, entityRenderers, blockEntityRenderers);
         Frustum frustum = LevelViewRenderer.frustum(camera, width, height);
-        ChunkPos centre = new ChunkPos(BlockPos.containing(camera.x(), camera.y(), camera.z()));
+        ChunkPos centre = new ChunkPos(BlockPos.containing(eye));
         int distance = LevelView.DISTANCE_IN_CHUNKS;
         MeshCollector buffers = new MeshCollector();
         PoseStack pose = new PoseStack();
@@ -97,14 +99,22 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         );
         for (Entity entity : level.getEntities((Entity) null, area, entity -> true)) {
             if (FAILED_ENTITY_TYPES.contains(entity.getType()) || entityRenderers.getRenderer(entity) == null) continue;
-            if (entity.getBoundingBox().contains(camera.x(), camera.y(), camera.z())) continue;
+            if (entity.getBoundingBox().contains(eye)) continue;
             try {
-                if (!entityRenderers.shouldRender(entity, frustum, camera.x(), camera.y(), camera.z())) continue;
-                double x = Mth.lerp(partialTick, entity.xOld, entity.getX()) - camera.x();
-                double y = Mth.lerp(partialTick, entity.yOld, entity.getY()) - camera.y();
-                double z = Mth.lerp(partialTick, entity.zOld, entity.getZ()) - camera.z();
+                BlockPos origin = entity.blockPosition();
+                aim.from(plots.eyeFor(origin, eye));
+                boolean visible = plots.at(origin) == null
+                    ? entityRenderers.shouldRender(entity, frustum, eye.x, eye.y, eye.z)
+                    : frustum.isVisible(plots.worldBox(origin, entity.getBoundingBox()));
+                if (!visible) continue;
+                double x = Mth.lerp(partialTick, entity.xOld, entity.getX()) - origin.getX();
+                double y = Mth.lerp(partialTick, entity.yOld, entity.getY()) - origin.getY();
+                double z = Mth.lerp(partialTick, entity.zOld, entity.getZ()) - origin.getZ();
                 float yaw = Mth.lerp(partialTick, entity.yRotO, entity.getYRot());
+                pose.pushPose();
+                pose.mulPose(plots.cameraRelative(eye, origin));
                 entityRenderers.render(entity, x, y, z, yaw, partialTick, pose, buffers, entityRenderers.getPackedLightCoords(entity, partialTick));
+                pose.popPose();
             } catch (RuntimeException e) {
                 FAILED_ENTITY_TYPES.add(entity.getType());
                 LOGGER.error("Drawing {} failed; level views skip {} from now on", entity, EntityType.getKey(entity.getType()), e);
@@ -112,31 +122,58 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
                 return null;
             }
         }
+        LongList columns = new LongArrayList();
         for (int chunkX = centre.x - distance; chunkX <= centre.x + distance; chunkX++) {
-            for (int chunkZ = centre.z - distance; chunkZ <= centre.z + distance; chunkZ++) {
-                LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
-                if (chunk == null) continue;
-                for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
-                    if (FAILED_BLOCK_ENTITY_TYPES.contains(blockEntity.getType())) continue;
-                    var renderer = blockEntityRenderers.getRenderer(blockEntity);
-                    if (renderer == null) continue;
-                    try {
-                        if (!frustum.isVisible(renderer.getRenderBoundingBox(blockEntity))) continue;
-                        BlockPos pos = blockEntity.getBlockPos();
-                        pose.pushPose();
-                        pose.translate(pos.getX() - camera.x(), pos.getY() - camera.y(), pos.getZ() - camera.z());
-                        blockEntityRenderers.render(blockEntity, partialTick, pose, buffers);
-                        pose.popPose();
-                    } catch (RuntimeException e) {
-                        FAILED_BLOCK_ENTITY_TYPES.add(blockEntity.getType());
-                        LOGGER.error("Drawing {} at {} failed; level views skip {} from now on", blockEntity.getType(), blockEntity.getBlockPos(), BlockEntityType.getKey(blockEntity.getType()), e);
-                        buffers.discard();
-                        return null;
-                    }
+            for (int chunkZ = centre.z - distance; chunkZ <= centre.z + distance; chunkZ++) columns.add(ChunkPos.asLong(chunkX, chunkZ));
+        }
+        columns.addAll(plots.columns());
+        for (long column : columns) {
+            LevelChunk chunk = level.getChunkSource().getChunkNow(ChunkPos.getX(column), ChunkPos.getZ(column));
+            if (chunk == null) continue;
+            for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
+                if (FAILED_BLOCK_ENTITY_TYPES.contains(blockEntity.getType())) continue;
+                var renderer = blockEntityRenderers.getRenderer(blockEntity);
+                if (renderer == null) continue;
+                BlockPos pos = blockEntity.getBlockPos();
+                try {
+                    if (!frustum.isVisible(plots.worldBox(pos, renderer.getRenderBoundingBox(blockEntity)))) continue;
+                    aim.from(plots.eyeFor(pos, eye));
+                    pose.pushPose();
+                    pose.mulPose(plots.cameraRelative(eye, pos));
+                    blockEntityRenderers.render(blockEntity, partialTick, pose, buffers);
+                    pose.popPose();
+                } catch (RuntimeException e) {
+                    FAILED_BLOCK_ENTITY_TYPES.add(blockEntity.getType());
+                    LOGGER.error("Drawing {} at {} failed; level views skip {} from now on", blockEntity.getType(), pos, BlockEntityType.getKey(blockEntity.getType()), e);
+                    buffers.discard();
+                    return null;
                 }
             }
         }
-        return new EntityMeshes(new Vec3(camera.x(), camera.y(), camera.z()), buffers.build());
+        return new EntityMeshes(eye, buffers.build());
+    }
+
+    private static final class DispatcherAim {
+        private final Level level;
+        private final Camera camera;
+        private final EntityRenderDispatcher entityRenderers;
+        private final BlockEntityRenderDispatcher blockEntityRenderers;
+        private @Nullable Vec3 eye;
+
+        DispatcherAim(Level level, Camera camera, EntityRenderDispatcher entityRenderers, BlockEntityRenderDispatcher blockEntityRenderers) {
+            this.level = level;
+            this.camera = camera;
+            this.entityRenderers = entityRenderers;
+            this.blockEntityRenderers = blockEntityRenderers;
+        }
+
+        void from(Vec3 eye) {
+            if (eye.equals(this.eye)) return;
+            this.eye = eye;
+            ViewCamera viewCamera = new ViewCamera(new Camera(eye.x, eye.y, eye.z, camera.yaw(), camera.pitch()));
+            entityRenderers.prepare(level, viewCamera, null);
+            blockEntityRenderers.prepare(level, viewCamera, null);
+        }
     }
 
     private static final class MeshCollector implements MultiBufferSource {
