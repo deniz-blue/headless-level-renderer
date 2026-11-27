@@ -2,10 +2,36 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.147' apply false
 }
 
+ext.neoForgeVersion = '21.1.249'
+ext.gsonVersion = '2.10.1'
+ext.minecraftModules = ['packets', 'chat', 'render', 'client', 'server', 'conformance']
+
 subprojects {
     apply plugin: 'java-library'
-    apply plugin: 'net.neoforged.moddev'
     version = '0.1.0'
-    group = 'blue.deniz.headlessrenderer'
+    group = 'lt.tsx.headlessmc'
     java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+    }
+    test {
+        useJUnitPlatform()
+    }
+    if (name in rootProject.minecraftModules) {
+        apply plugin: 'net.neoforged.moddev'
+        neoForge {
+            version = rootProject.neoForgeVersion
+            accessTransformers = files(rootProject.minecraftModules
+                .collect { rootProject.file("$it/src/main/resources/META-INF/headlessmc-${it}.cfg") }
+                .findAll { it.exists() })
+        }
+        dependencies {
+            testImplementation files(sourceSets.main.compileClasspath)
+            testRuntimeOnly files(sourceSets.main.runtimeClasspath)
+        }
+    }
 }

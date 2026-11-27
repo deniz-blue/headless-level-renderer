@@ -1,8 +1,0 @@
-{
-  "required": true,
-  "minVersion": "0.8",
-  "package": "blue.deniz.headlessrenderer.server.mixin",
-  "plugin": "blue.deniz.headlessrenderer.server.ClientClassesOnServer",
-  "compatibilityLevel": "JAVA_21",
-  "mixins": ["LevelChunkMixin"]
-}

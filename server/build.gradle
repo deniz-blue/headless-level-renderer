@@ -1,0 +1,49 @@
+for (String module : ['api', 'session', 'mcp', 'packets', 'chat', 'render', 'conformance']) {
+    evaluationDependsOn(":$module")
+}
+
+sourceSets {
+    gametest {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+}
+
+dependencies {
+    implementation project(':session')
+    implementation project(':mcp')
+    implementation project(':chat')
+    gametestImplementation project(':conformance')
+    for (String module : ['lwjgl', 'lwjgl-opengl', 'lwjgl-stb', 'lwjgl-glfw']) {
+        additionalRuntimeClasspath "org.lwjgl:${module}:3.3.3"
+        additionalRuntimeClasspath "org.lwjgl:${module}:3.3.3:natives-linux"
+    }
+}
+
+neoForge {
+    addModdingDependenciesTo sourceSets.gametest
+    runs {
+        server {
+            server()
+            programArgument '--nogui'
+        }
+        serverBot {
+            server()
+            sourceSet = sourceSets.gametest
+            gameDirectory = file('run-bot')
+            programArgument '--nogui'
+            jvmArgument '-Xmx3G'
+            systemProperty 'neoforge.enableGameTest', 'true'
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'headlessmc'
+        }
+    }
+    mods {
+        headlessmc {
+            for (String module : ['api', 'session', 'mcp', 'packets', 'chat', 'render', 'conformance']) {
+                sourceSet project(":$module").sourceSets.main
+            }
+            sourceSet sourceSets.main
+            sourceSet sourceSets.gametest
+        }
+    }
+}

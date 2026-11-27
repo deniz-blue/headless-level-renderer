@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "lt.tsx.headlessmc.render.mixin",
+  "plugin": "lt.tsx.headlessmc.render.server.ClientClassesOnServer",
+  "compatibilityLevel": "JAVA_21",
+  "server": ["LevelChunkMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

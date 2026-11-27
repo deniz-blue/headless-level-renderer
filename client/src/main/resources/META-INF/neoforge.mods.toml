@@ -1,0 +1,30 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "headlessmc"
+version = "${file.jarVersion}"
+displayName = "HeadlessMC"
+displayTest = "IGNORE_ALL_VERSION"
+description = "Renders a saved level to pixels and captures sound on the client."
+authors = "deniz.blue"
+
+[[dependencies.headlessmc]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[accessTransformers]]
+file = "META-INF/headlessmc-render.cfg"
+
+[[accessTransformers]]
+file = "META-INF/headlessmc-client.cfg"
+
+[[mixins]]
+config = "headlessmc-render.mixins.json"
+
+[[mixins]]
+config = "headlessmc-client.mixins.json"

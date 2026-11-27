@@ -1,0 +1,109 @@
+{
+ "id": "1.21.1",
+ "mainClass": "net.minecraft.client.main.Main",
+ "assetIndex": {
+  "id": "17",
+  "sha1": "2629508ec6c254203b2944a9ebe711c3ad65e3a6",
+  "size": 196,
+  "url": "https://fixture.test/indexes/17.json"
+ },
+ "downloads": {
+  "client": {
+   "sha1": "38b2d812313f5e556cc13853aadd87c2fbf09c3b",
+   "size": 16,
+   "url": "https://fixture.test/versions/1.21.1/client.jar"
+  }
+ },
+ "libraries": [
+  {
+   "name": "com.example:plain:1.0",
+   "downloads": {
+    "artifact": {
+     "path": "com/example/plain/1.0/plain-1.0.jar",
+     "sha1": "4ca83185cda5c83a02f3603f423679699981d614",
+     "size": 13,
+     "url": "https://fixture.test/libraries/com/example/plain/1.0/plain-1.0.jar"
+    }
+   }
+  },
+  {
+   "name": "org.lwjgl:lwjgl:3.3.3:natives-linux",
+   "downloads": {
+    "artifact": {
+     "path": "org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-linux.jar",
+     "sha1": "1709dcc13aacb941e32e6c31dde04690701065d9",
+     "size": 13,
+     "url": "https://fixture.test/libraries/org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-linux.jar"
+    }
+   },
+   "rules": [
+    {
+     "action": "allow",
+     "os": {
+      "name": "linux"
+     }
+    }
+   ]
+  },
+  {
+   "name": "org.lwjgl:lwjgl:3.3.3:natives-macos",
+   "downloads": {
+    "artifact": {
+     "path": "org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-macos.jar",
+     "sha1": "46a387d555667f5d4fde62e6c0fe33bc2e426b6c",
+     "size": 13,
+     "url": "https://fixture.test/libraries/org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-macos.jar"
+    }
+   },
+   "rules": [
+    {
+     "action": "allow",
+     "os": {
+      "name": "osx"
+     }
+    }
+   ]
+  },
+  {
+   "name": "com.example:not-on-mac:1.0",
+   "downloads": {
+    "artifact": {
+     "path": "com/example/not-on-mac/1.0/not-on-mac-1.0.jar",
+     "sha1": "3719df78458efcc800fd86f224c3921db0ac008d",
+     "size": 18,
+     "url": "https://fixture.test/libraries/com/example/not-on-mac/1.0/not-on-mac-1.0.jar"
+    }
+   },
+   "rules": [
+    {
+     "action": "allow"
+    },
+    {
+     "action": "disallow",
+     "os": {
+      "name": "osx"
+     }
+    }
+   ]
+  },
+  {
+   "name": "com.example:feature:1.0",
+   "downloads": {
+    "artifact": {
+     "path": "com/example/feature/1.0/feature-1.0.jar",
+     "sha1": "0bb9e3b3b3a8f31d737263c97962c56cf4bb73eb",
+     "size": 13,
+     "url": "https://fixture.test/libraries/com/example/feature/1.0/feature-1.0.jar"
+    }
+   },
+   "rules": [
+    {
+     "action": "allow",
+     "features": {
+      "is_demo_user": true
+     }
+    }
+   ]
+  }
+ ]
+}

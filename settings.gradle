@@ -5,5 +5,5 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'headless-level-renderer'
-include 'library', 'bot', 'server-mod'
+rootProject.name = 'headlessmc'
+include 'api', 'session', 'install', 'mcp', 'packets', 'chat', 'render', 'client', 'server', 'conformance'

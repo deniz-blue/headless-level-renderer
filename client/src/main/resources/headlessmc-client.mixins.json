@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "lt.tsx.headlessmc.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "LibraryMixin",
+    "SoundEngineMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

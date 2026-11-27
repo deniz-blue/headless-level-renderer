@@ -1,0 +1,5 @@
+dependencies {
+    api project(':packets')
+    api project(':chat')
+    api project(':render')
+}

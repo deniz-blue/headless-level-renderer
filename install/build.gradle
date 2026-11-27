@@ -1,0 +1,7 @@
+dependencies {
+    implementation "com.google.code.gson:gson:${rootProject.gsonVersion}"
+}
+
+test {
+    systemProperty 'headlessmc.offline', providers.gradleProperty('offline').getOrElse('false')
+}

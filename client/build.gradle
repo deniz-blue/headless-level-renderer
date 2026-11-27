@@ -1,0 +1,36 @@
+evaluationDependsOn(':render')
+
+sourceSets {
+    devRun {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+}
+
+dependencies {
+    implementation project(':session')
+    implementation project(':render')
+}
+
+neoForge {
+    addModdingDependenciesTo sourceSets.devRun
+    runs {
+        client {
+            client()
+            sourceSet = sourceSets.devRun
+            systemProperty 'headlessmc.save', providers.gradleProperty('save').getOrElse('')
+            systemProperty 'headlessmc.camera', providers.gradleProperty('camera').getOrElse('')
+            systemProperty 'headlessmc.out', providers.gradleProperty('out').getOrElse('')
+            systemProperty 'headlessmc.soundOut', providers.gradleProperty('soundOut').getOrElse('')
+        }
+    }
+    mods {
+        headlessmc {
+            sourceSet project(':api').sourceSets.main
+            sourceSet project(':session').sourceSets.main
+            sourceSet project(':render').sourceSets.main
+            sourceSet sourceSets.main
+            sourceSet sourceSets.devRun
+        }
+    }
+}

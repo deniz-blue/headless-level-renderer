@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Start, stop and call the dev server (server-mod/run-bot). One server at a time."""
+"""Start, stop and call the dev server (server/run-bot). One server at a time."""
 import argparse, base64, json, os, re, shutil, signal, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-RUN = REPO / "server-mod" / "run-bot"
-LAUNCH_SCRIPT = REPO / "server-mod" / "build" / "moddev" / "runServerBot.sh"
+RUN = REPO / "server" / "run-bot"
+LAUNCH_SCRIPT = REPO / "server" / "build" / "moddev" / "runServerBot.sh"
 STATE = RUN / "launcher.json"
 TOKEN = RUN / "mcp-token"
 PICTURES = RUN / "level-pictures" / "launcher"
-GRADLE_TASKS = [":server-mod:classes", ":library:jar", ":bot:jar", ":server-mod:prepareServerBotRun", ":server-mod:createServerBotLaunchScript"]
+GRADLE_TASKS = [":server:classes", ":server:gametestClasses", *(f":{module}:jar" for module in ("api", "session", "mcp", "packets", "chat", "render", "conformance")),
+                ":server:prepareServerBotRun", ":server:createServerBotLaunchScript"]
 PROTOCOL_VERSION = "2025-11-25"
 START_TIMEOUT_SECONDS = 300
 STOP_TIMEOUT_SECONDS = 60
@@ -83,7 +84,7 @@ def start(world, name):
     set_properties({"level-name": name, "server-port": state["server_port"], "rcon.port": state["rcon_port"], "server-ip": "127.0.0.1"})
     log = RUN / "logs" / f"launcher-{name}.log"
     log.parent.mkdir(exist_ok=True)
-    environment = dict(os.environ, JDK_JAVA_OPTIONS=f"-Dheadlessrenderer.mcp.port={state['mcp_port']}")
+    environment = dict(os.environ, JDK_JAVA_OPTIONS=f"-Dheadlessmc.mcp.port={state['mcp_port']}")
     with open(log, "w") as output:
         process = subprocess.Popen(["bash", str(LAUNCH_SCRIPT)], stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                    env=environment, start_new_session=True)
@@ -156,7 +157,9 @@ def describe(properties, required, indent):
         need = ", required" if key in required else ""
         print(f"{indent}{key} ({kind}{need}){allowed}: {schema.get('description', '')}")
         items = schema.get("items", {})
-        if "properties" in items:
+        if "properties" in schema:
+            describe(schema["properties"], schema.get("required", []), indent + "    ")
+        elif "properties" in items:
             describe(items["properties"], items.get("required", []), indent + "    ")
         elif "enum" in items:
             print(f"{indent}    each one of {', '.join(items['enum'])}")

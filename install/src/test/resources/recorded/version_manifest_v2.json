@@ -1,0 +1,19 @@
+{
+ "latest": {
+  "release": "1.21.1"
+ },
+ "versions": [
+  {
+   "id": "1.21.1",
+   "type": "release",
+   "url": "https://fixture.test/versions/1.21.1/1.21.1.json",
+   "sha1": "83a271673f928beb94ceda81b45a7af567548254"
+  },
+  {
+   "id": "1.20.6",
+   "type": "release",
+   "url": "https://fixture.test/versions/1.20.6/1.20.6.json",
+   "sha1": "0000000000000000000000000000000000000000"
+  }
+ ]
+}
