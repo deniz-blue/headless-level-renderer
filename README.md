@@ -18,8 +18,9 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
 - `chat`: `Chat(text)`, `Command(text)`, event `ChatReceived(text, sender)` (player chat, disguised chat, system chat outside the action bar)
 - `render`: key `Picture(camera?, width, height)` -> `Image`; `Camera(x, y, z, yaw, pitch)`; no camera means the session player's eyes
   - six chunks out, 70 degree field of view, blocks only (no entities or block entities)
-  - on a joined client: drawn by that client from the chunks it has loaded
-  - overworld heights only (-64..320), plains colours
+  - heights, biome colours (no blending between biomes), light, sky and fog come from the level as vanilla computes them; no sun, moon, stars or clouds
+  - on a server level: the chunks it needs are loaded through the level's chunk source, generated if they never were, before the copy
+  - on a joined client: only the chunks it has loaded
 - `install`: Mojang version manifest -> client jar, libraries, asset index and objects, each checked against its SHA-1
   - `Installer.mojang(root).install("1.21.1") -> Installation(version, classpath, mainClass, assetsFolder, assetIndex)`
   - layout under root: `versions/V/V.json`, `versions/V/V.jar`, `libraries/...`, `assets/indexes`, `assets/objects`
@@ -48,7 +49,7 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - a session that does not support the action, or is closed, fails the stage with `UnsupportedOperationException` or `IllegalStateException`
 - `read` blocks until the value is ready
   - on the game thread it throws `IllegalStateException`
-  - `Picture` shows the blocks as of the end of a game tick that ended after `read` was called; on the client, a client tick, and the blocks the client has loaded
+  - `Picture` copies the blocks, biomes and light it needs at the end of a game tick that ended after `read` was called (server tick, or client tick on a client), then meshes and draws off that thread; a server works on one picture at a time
   - closing the session fails reads that are waiting
 - `subscribe` starts the event's source on first use; a `perform` called after `subscribe` returns is seen by it
 - Listeners run on the session's network thread, one at a time, in packet arrival order; they must not block or call `read`; a listener that throws is logged and the rest still run

@@ -3,13 +3,12 @@ package lt.tsx.headlessmc.render;
 import net.minecraft.client.renderer.chunk.RenderChunkRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import net.neoforged.neoforge.client.model.data.ModelData;
@@ -18,39 +17,26 @@ import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
 import org.jetbrains.annotations.Nullable;
 
 final class LevelSectionRegion extends RenderChunkRegion {
-    private final ChunkSectionsLevel level;
-    private final int westChunkX;
-    private final int northChunkZ;
-    private final PalettedContainer<BlockState>[][] nearbyChunks;
+    private final BlockAndTintGetter level;
 
-    @SuppressWarnings("unchecked")
-    LevelSectionRegion(ChunkSectionsLevel level, SectionPos section) {
+    LevelSectionRegion(BlockAndTintGetter level) {
         super(null, 0, 0, null, ModelDataManager.EMPTY_SNAPSHOT);
         this.level = level;
-        this.westChunkX = section.x() - 1;
-        this.northChunkZ = section.z() - 1;
-        this.nearbyChunks = new PalettedContainer[9][];
-        for (int x = 0; x < 3; x++) {
-            for (int z = 0; z < 3; z++) nearbyChunks[x * 3 + z] = level.chunkSections(westChunkX + x, northChunkZ + z);
-        }
     }
 
     @Override
     public BlockState getBlockState(BlockPos pos) {
-        int x = SectionPos.blockToSectionCoord(pos.getX()) - westChunkX;
-        int z = SectionPos.blockToSectionCoord(pos.getZ()) - northChunkZ;
-        if (x < 0 || x > 2 || z < 0 || z > 2) return level.getBlockState(pos);
-        return level.blockState(nearbyChunks[x * 3 + z], pos);
+        return level.getBlockState(pos);
     }
 
     @Override
     public FluidState getFluidState(BlockPos pos) {
-        return getBlockState(pos).getFluidState();
+        return level.getFluidState(pos);
     }
 
     @Override
     public @Nullable BlockEntity getBlockEntity(BlockPos pos) {
-        return level.getBlockEntity(pos);
+        return null;
     }
 
     @Override

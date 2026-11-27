@@ -45,9 +45,14 @@ public final class HeadlessMcClient {
     }
 
     private static void afterTick() {
-        ClientPictures.renderWaiting();
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level != null) minecraft.noRender = true;
+        if (minecraft.level != null) {
+            minecraft.noRender = true;
+            // Minecraft applies received light data only from LevelRenderer.renderLevel, which noRender skips.
+            minecraft.level.pollLightUpdates();
+            minecraft.level.getChunkSource().getLightEngine().runLightUpdates();
+        }
+        ClientPictures.renderWaiting();
     }
 
     private static void startMcp(int port, String version) {

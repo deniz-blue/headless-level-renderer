@@ -34,6 +34,9 @@ import net.minecraft.util.Unit;
 import net.neoforged.fml.config.ConfigTracker;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.loading.FMLPaths;
+import net.minecraft.client.resources.FoliageColorReloadListener;
+import net.minecraft.client.resources.GrassColorReloadListener;
+import net.neoforged.neoforge.client.DimensionSpecialEffectsManager;
 import net.neoforged.neoforge.client.extensions.common.ClientExtensionsManager;
 import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
@@ -53,6 +56,10 @@ public final class HeadlessClient {
         thread.setDaemon(true);
         thread.start();
         return client;
+    }
+
+    public boolean isStarted() {
+        return started.isDone();
     }
 
     public <T> CompletableFuture<T> submit(Supplier<T> task) {
@@ -103,14 +110,19 @@ public final class HeadlessClient {
         );
         minecraft.textureManager = new TextureManager(resources);
         ClientExtensionsManager.init();
+        DimensionSpecialEffectsManager.init();
         BlockColors blockColors = BlockColors.createDefault();
         minecraft.modelManager = new ModelManager(minecraft.textureManager, blockColors, minecraft.options.mipmapLevels().get());
         reload(resources, minecraft.modelManager);
+        reload(resources, new GrassColorReloadListener());
+        reload(resources, new FoliageColorReloadListener());
         minecraft.blockRenderer = new BlockRenderDispatcher(minecraft.modelManager.getBlockModelShaper(), null, blockColors);
         reload(resources, minecraft.blockRenderer);
         GameRenderer gameRenderer = allocateWithoutConstructor(GameRenderer.class);
         gameRenderer.lightTexture = new LightTexture(gameRenderer, minecraft);
         minecraft.gameRenderer = gameRenderer;
+        GameRenderer.positionShader = new ShaderInstance(resources, "position", DefaultVertexFormat.POSITION);
+        GameRenderer.positionTexColorShader = new ShaderInstance(resources, "position_tex_color", DefaultVertexFormat.POSITION_TEX_COLOR);
         GameRenderer.rendertypeSolidShader = new ShaderInstance(resources, "rendertype_solid", DefaultVertexFormat.BLOCK);
         GameRenderer.rendertypeCutoutMippedShader = new ShaderInstance(resources, "rendertype_cutout_mipped", DefaultVertexFormat.BLOCK);
         GameRenderer.rendertypeCutoutShader = new ShaderInstance(resources, "rendertype_cutout", DefaultVertexFormat.BLOCK);
