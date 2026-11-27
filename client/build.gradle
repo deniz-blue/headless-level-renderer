@@ -9,6 +9,15 @@ dependencies {
     implementation project(':render')
 }
 
+def copyClientDefaultConfigs = tasks.register('copyClientDefaultConfigs', Copy) {
+    from 'defaultconfigs'
+    into 'run/defaultconfigs'
+}
+
+tasks.named { it == 'prepareClientRun' }.configureEach {
+    dependsOn copyClientDefaultConfigs
+}
+
 neoForge {
     runs {
         client {

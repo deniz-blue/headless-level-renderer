@@ -23,6 +23,7 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - with Sable installed (optional): sublevels' plot chunks, and the block entities and entities in them, are drawn with their pose (`renderPose` on a client, `logicalPose` on a server); mobs and players riding a sublevel are drawn where Sable carries them
     - name tags on a sublevel face the camera, as vanilla's do
   - on a server: blocks and entities from mods use the mods' resource packs; mods' block entity renderers and model swaps are client setup that a server never runs, so Create's shafts and cogs stand still and use their plain block models
+  - with Create on a client: Flywheel must be off (`backend = "flywheel:off"` in `flywheel-client.toml`, a default in `client/defaultconfigs`); with Flywheel on, Create draws its kinetic blocks only through Flywheel and they are missing from pictures
   - on a server: no players; state that only a client animates stays at rest (chest and shulker lids, enchanting table books, `AnimationState` mobs such as wardens, frogs and camels); entities move 20 times a second; no fishing lines
   - heights, biome colours (no blending between biomes), light, sky and fog come from the level as vanilla computes them; no sun, moon, stars or clouds
   - on a server level: the chunks it needs are loaded through the level's chunk source, generated if they never were, before the copy
@@ -102,6 +103,7 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
 - Contract checks on the client, offline mode on 127.0.0.1 only
   - server: copy a world into `server/run-bot/NAME`, set `level-name=NAME` in `server/run-bot/server.properties` (keep `online-mode=false`, `server-ip=127.0.0.1`), `./gradlew :server:runServerBot`
   - `serverBot` copies `server/defaultconfigs` (no LAN advertising, no Sable UDP) into `server/run-bot/defaultconfigs`; NeoForge takes a file from there only when `server/run-bot/config` has none
+  - `client` copies `client/defaultconfigs` (Flywheel off) into `client/run/defaultconfigs` the same way
   - on its console: `setblock X Y Z stone`, `setblock X Y Z+2 stone`, `setworldspawn X Y+1 Z`, `gamerule spawnRadius 0`, `defaultgamemode creative` (with an empty `ops.json` there is no spawn protection)
   - client folder: `earlyWindowControl = false` in `client/run/config/fml.toml`, `soundCategory_master:0.0` in `client/run/options.txt`
   - client: `env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=$(mktemp -d) ALSOFT_DRIVERS=null ./gradlew --no-daemon :client:runClient -Pusername=NAME -Pjoin=127.0.0.1:PORT -PcontractChecksFloor=X,Y,Z+2`
