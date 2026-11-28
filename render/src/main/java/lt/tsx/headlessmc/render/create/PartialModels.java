@@ -17,6 +17,7 @@ final class PartialModels {
     static final ModelResourceLocation SHAFT_HALF = block("shaft_half");
     static final ModelResourceLocation SHAFTLESS_COGWHEEL = block("cogwheel_shaftless");
     static final ModelResourceLocation SHAFTLESS_LARGE_COGWHEEL = block("large_cogwheel_shaftless");
+    static final ModelResourceLocation COGWHEEL_SHAFT = block("cogwheel_shaft");
     static final ModelResourceLocation FAN_PROPELLER = block("encased_fan/propeller");
     static final ModelResourceLocation MILLSTONE_COG = block("millstone/inner");
     static final ModelResourceLocation PUMP_COG = block("mechanical_pump/cog");
@@ -60,7 +61,7 @@ final class PartialModels {
     static final ModelResourceLocation LOGISTICS_HAT = entity("logistics_hat");
 
     static final List<ModelResourceLocation> ALL = List.of(
-        SHAFT_HALF, SHAFTLESS_COGWHEEL, SHAFTLESS_LARGE_COGWHEEL,
+        SHAFT_HALF, SHAFTLESS_COGWHEEL, SHAFTLESS_LARGE_COGWHEEL, COGWHEEL_SHAFT,
         FAN_PROPELLER, MILLSTONE_COG, PUMP_COG, DRILL_HEAD, PRESS_HEAD, MIXER_POLE, MIXER_HEAD, HAND_CRANK_HANDLE,
         SAW_BLADE_HORIZONTAL_ACTIVE, SAW_BLADE_HORIZONTAL_INACTIVE, SAW_BLADE_HORIZONTAL_REVERSED,
         SAW_BLADE_VERTICAL_ACTIVE, SAW_BLADE_VERTICAL_INACTIVE, SAW_BLADE_VERTICAL_REVERSED, BELT_PULLEY, BEARING_TOP, BEARING_TOP_WOODEN, GANTRY_COGS,

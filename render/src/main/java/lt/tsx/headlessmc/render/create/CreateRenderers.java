@@ -36,7 +36,7 @@ final class CreateRenderers {
         Map<Block, KineticPartRenderer.Part> kineticParts = Map.ofEntries(
             Map.entry(block("shaft"), KineticPartRenderer.Part.WHOLE_MODEL),
             Map.entry(block("cogwheel"), KineticPartRenderer.Part.WHOLE_MODEL),
-            Map.entry(block("large_cogwheel"), KineticPartRenderer.Part.WHOLE_MODEL),
+            Map.entry(block("large_cogwheel"), KineticPartRenderer.Part.LARGE_COGWHEEL),
             Map.entry(block("gantry_shaft"), KineticPartRenderer.Part.WHOLE_MODEL),
             Map.entry(block("turntable"), KineticPartRenderer.Part.WHOLE_MODEL),
             Map.entry(block("powered_shaft"), KineticPartRenderer.Part.WHOLE_MODEL),
@@ -82,7 +82,7 @@ final class CreateRenderers {
             EntityRenderers.register((EntityType<AbstractContraptionEntity>) BuiltInRegistries.ENTITY_TYPE.get(PartialModels.create(contraption)), ContraptionRenderer::new);
         }
         return kineticParts.entrySet().stream()
-            .filter(entry -> entry.getValue() == KineticPartRenderer.Part.WHOLE_MODEL)
+            .filter(entry -> entry.getValue().replacesBlockModel)
             .map(Map.Entry::getKey)
             .collect(Collectors.toUnmodifiableSet());
     }
