@@ -64,7 +64,7 @@ final class ShadedModels {
             random.setSeed(42L);
             for (BakedQuad quad : model.getQuads(state, side, random, ModelData.EMPTY, renderType)) {
                 pose.normal().transform(normal.set(quad.getDirection().step()));
-                Arrays.fill(shades, shading.shade(normal.x(), normal.y(), normal.z(), quad.isShade()));
+                Arrays.fill(shades, shading.diffuseLight(normal, quad.isShade()));
                 BakedQuad drawn = scroll == null ? quad : scroll.apply(quad);
                 consumer.putBulkData(pose, drawn, shades, 1.0F, 1.0F, 1.0F, 1.0F, lights, OverlayTexture.NO_OVERLAY, false);
             }

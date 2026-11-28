@@ -34,6 +34,7 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - with Create on a server: the blaze inside a blaze burner draws in each heat state with its rods, flame, goggles and hat; an unfed blaze faces the picture's camera instead of the nearest player
   - with Create on a server: Create blocks and Create's partial models with see-through texture pixels draw cutout or translucent, read from their textures
   - with Create on a server: contraptions (bearing, piston, gantry, minecart) draw their blocks from Create's block models, moved and turned as the contraption entity is, and the bearing's top plate turns with them
+  - with Create on a server: the turning parts and contraption blocks are shaded by Minecraft's two level light directions, as Create shades them, not by block face
   - with Create on a server: chests and other block entities inside a contraption draw with their own renderers, standing still; parts Create animates while moving (drills, saws, harvesters) and the Create block entity parts not listed above are missing
   - with Create on a client: Flywheel must be off (`backend = "flywheel:off"` in `flywheel-client.toml`, a default in `client/defaultconfigs`); with Flywheel on, Create draws its kinetic blocks only through Flywheel and they are missing from pictures
   - on a server: no players; state that only a client animates stays at rest (chest and shulker lids, enchanting table books, `AnimationState` mobs such as wardens, frogs and camels); entities move 20 times a second; no fishing lines
