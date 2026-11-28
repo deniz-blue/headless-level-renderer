@@ -5,6 +5,8 @@ import com.simibubi.create.content.contraptions.bearing.ClockworkBearingBlockEnt
 import com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlockEntity;
 import com.simibubi.create.content.contraptions.bearing.WindmillBearingBlockEntity;
 import com.simibubi.create.content.contraptions.gantry.GantryCarriageBlockEntity;
+import com.simibubi.create.content.logistics.funnel.FunnelBlockEntity;
+import com.simibubi.create.content.logistics.tunnel.BeltTunnelBlockEntity;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.belt.BeltBlockEntity;
 import com.simibubi.create.content.kinetics.crank.HandCrankBlockEntity;
@@ -78,6 +80,10 @@ final class CreateRenderers {
         register(block("mechanical_mixer"), MechanicalMixerBlockEntity.class, new MixerRenderer());
         register(block("belt"), BeltBlockEntity.class, new BeltRenderer());
         register(block("blaze_burner"), BlazeBurnerBlockEntity.class, new BlazeBurnerRenderer());
+        FunnelRenderer funnel = new FunnelRenderer();
+        List.of("andesite_funnel", "brass_funnel", "andesite_belt_funnel", "brass_belt_funnel").forEach(name -> register(block(name), FunnelBlockEntity.class, funnel));
+        TunnelRenderer tunnel = new TunnelRenderer();
+        List.of("andesite_tunnel", "brass_tunnel").forEach(name -> register(block(name), BeltTunnelBlockEntity.class, tunnel));
         for (String contraption : CONTRAPTION_ENTITIES) {
             EntityRenderers.register((EntityType<AbstractContraptionEntity>) BuiltInRegistries.ENTITY_TYPE.get(PartialModels.create(contraption)), ContraptionRenderer::new);
         }

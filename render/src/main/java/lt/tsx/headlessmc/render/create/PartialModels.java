@@ -26,6 +26,9 @@ final class PartialModels {
     static final ModelResourceLocation MIXER_POLE = block("mechanical_mixer/pole");
     static final ModelResourceLocation MIXER_HEAD = block("mechanical_mixer/head");
     static final ModelResourceLocation HAND_CRANK_HANDLE = block("hand_crank/handle");
+    static final ModelResourceLocation FUNNEL_FLAP = block("funnel/flap");
+    static final ModelResourceLocation BELT_FUNNEL_FLAP = block("belt_funnel/flap");
+    static final ModelResourceLocation BELT_TUNNEL_FLAP = block("belt_tunnel/flap");
     static final ModelResourceLocation SAW_BLADE_HORIZONTAL_ACTIVE = block("mechanical_saw/blade_horizontal_active");
     static final ModelResourceLocation SAW_BLADE_HORIZONTAL_INACTIVE = block("mechanical_saw/blade_horizontal_inactive");
     static final ModelResourceLocation SAW_BLADE_HORIZONTAL_REVERSED = block("mechanical_saw/blade_horizontal_reversed");
@@ -62,7 +65,7 @@ final class PartialModels {
 
     static final List<ModelResourceLocation> ALL = List.of(
         SHAFT_HALF, SHAFTLESS_COGWHEEL, SHAFTLESS_LARGE_COGWHEEL, COGWHEEL_SHAFT,
-        FAN_PROPELLER, MILLSTONE_COG, PUMP_COG, DRILL_HEAD, PRESS_HEAD, MIXER_POLE, MIXER_HEAD, HAND_CRANK_HANDLE,
+        FAN_PROPELLER, MILLSTONE_COG, PUMP_COG, DRILL_HEAD, PRESS_HEAD, MIXER_POLE, MIXER_HEAD, HAND_CRANK_HANDLE, FUNNEL_FLAP, BELT_FUNNEL_FLAP, BELT_TUNNEL_FLAP,
         SAW_BLADE_HORIZONTAL_ACTIVE, SAW_BLADE_HORIZONTAL_INACTIVE, SAW_BLADE_HORIZONTAL_REVERSED,
         SAW_BLADE_VERTICAL_ACTIVE, SAW_BLADE_VERTICAL_INACTIVE, SAW_BLADE_VERTICAL_REVERSED, BELT_PULLEY, BEARING_TOP, BEARING_TOP_WOODEN, GANTRY_COGS,
         BELT_START, BELT_MIDDLE, BELT_END, BELT_START_BOTTOM, BELT_MIDDLE_BOTTOM, BELT_END_BOTTOM,
