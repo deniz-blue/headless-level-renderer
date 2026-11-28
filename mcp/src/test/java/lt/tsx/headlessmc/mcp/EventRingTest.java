@@ -78,13 +78,14 @@ class EventRingTest {
         writer.start();
         long cursor = 0;
         while (cursor < total) {
+            boolean writerWasDone = writerDone.get();
             EventRing.Page<Long> page = ring.read(cursor, 40);
             for (int position = 0; position < page.items().size(); position++) {
                 assertEquals(cursor + page.dropped() + position, page.items().get(position).longValue());
             }
             assertEquals(cursor + page.dropped() + page.items().size(), page.next());
             cursor = page.next();
-            if (writerDone.get() && page.items().isEmpty()) break;
+            if (writerWasDone && page.items().isEmpty()) break;
         }
         writer.join();
         assertEquals(total, cursor);
