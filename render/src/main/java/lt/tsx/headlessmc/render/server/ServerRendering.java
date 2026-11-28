@@ -5,14 +5,22 @@ import lt.tsx.headlessmc.render.LevelViews;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-@Mod(value = "headlessmc", dist = Dist.DEDICATED_SERVER)
+@Mod(value = "headlessmc", dist = {Dist.DEDICATED_SERVER, Dist.CLIENT})
 public final class ServerRendering {
     public ServerRendering(IEventBus modBus) {
-        modBus.addListener(RegisterClientExtensionsEvent.class, ServerRendering::registerNeoForgeFluidTextures);
+        if (!DistReportedToMods.onDedicatedServer()) return;
+        if (DistReportedToMods.reportingClientOnServer()) {
+            DistReportedToMods.reportClientLoading(true);
+            modBus.addListener(FMLLoadCompleteEvent.class, event -> DistReportedToMods.reportRealDist());
+            CreateClientOnServer.tickAnimationsWithServer();
+        } else {
+            modBus.addListener(RegisterClientExtensionsEvent.class, ServerRendering::registerNeoForgeFluidTextures);
+        }
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> LevelViews.tickServerViews());
     }
 

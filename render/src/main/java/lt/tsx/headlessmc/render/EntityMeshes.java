@@ -79,7 +79,15 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         List<RenderCall> calls = new ArrayList<>();
         RenderCall call;
         while ((call = RenderSystem.recordingQueue.poll()) != null) calls.add(call);
-        if (!calls.isEmpty()) TEXTURE_UPLOADS.add(() -> calls.forEach(RenderCall::execute));
+        if (!calls.isEmpty()) TEXTURE_UPLOADS.add(() -> calls.forEach(EntityMeshes::executeLoggingFailure));
+    }
+
+    private static void executeLoggingFailure(RenderCall call) {
+        try {
+            call.execute();
+        } catch (RuntimeException e) {
+            LOGGER.error("A render call queued while tessellating failed and was dropped", e);
+        }
     }
 
     private static EntityMeshes tessellateSkippingFailedTypes(

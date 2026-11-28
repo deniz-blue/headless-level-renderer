@@ -1,6 +1,7 @@
 package lt.tsx.headlessmc.server;
 
 import com.mojang.logging.LogUtils;
+import cpw.mods.modlauncher.Launcher;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
@@ -18,13 +19,15 @@ import net.minecraft.server.MinecraftServer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLLoader;
+import net.neoforged.fml.loading.targets.CommonLaunchHandler;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
 
-@Mod(value = HeadlessMcServer.MOD_ID, dist = Dist.DEDICATED_SERVER)
+@Mod(value = HeadlessMcServer.MOD_ID, dist = {Dist.DEDICATED_SERVER, Dist.CLIENT})
 public final class HeadlessMcServer {
     public static final String MOD_ID = "headlessmc";
     public static final int DEFAULT_MCP_PORT = 25613;
@@ -32,6 +35,7 @@ public final class HeadlessMcServer {
     private static HandlerRegistry handlers;
 
     public HeadlessMcServer(ModContainer container) {
+        if (!onDedicatedServer()) return;
         List<Extension> extensions = Extensions.discover();
         LOGGER.info("HeadlessMC server found extensions {}", extensions.stream().map(extension -> extension.getClass().getSimpleName()).toList());
         handlers = Extensions.register(extensions);
@@ -45,6 +49,12 @@ public final class HeadlessMcServer {
             Bots.removeAll();
             ServerSessions.closeLevels();
         });
+    }
+
+    private static boolean onDedicatedServer() {
+        return Launcher.INSTANCE.environment().findLaunchHandler(FMLLoader.launcherHandlerName())
+            .map(handler -> ((CommonLaunchHandler) handler).getDist().isDedicatedServer())
+            .orElse(false);
     }
 
     public static HandlerRegistry handlers() {

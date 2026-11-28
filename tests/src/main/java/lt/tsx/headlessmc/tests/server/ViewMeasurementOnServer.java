@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.Random;
 import lt.tsx.headlessmc.server.HeadlessMcServer;
 import lt.tsx.headlessmc.tests.ViewMeasurement;
+import cpw.mods.modlauncher.Launcher;
+import net.neoforged.fml.loading.FMLLoader;
+import net.neoforged.fml.loading.targets.CommonLaunchHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
@@ -15,7 +18,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-@EventBusSubscriber(modid = HeadlessMcServer.MOD_ID, value = Dist.DEDICATED_SERVER)
+@EventBusSubscriber(modid = HeadlessMcServer.MOD_ID, value = {Dist.DEDICATED_SERVER, Dist.CLIENT})
 public final class ViewMeasurementOnServer {
     private static final String PLACEMENTS_PROPERTY = "headlessmc.placeBlocksAroundSpawn";
     private static final int TICKS_BETWEEN_PLACEMENTS = 7;
@@ -32,6 +35,7 @@ public final class ViewMeasurementOnServer {
 
     @SubscribeEvent
     public static void afterTick(ServerTickEvent.Post event) {
+        if (!onDedicatedServer()) return;
         ServerLevel level = event.getServer().overworld();
         if (Boolean.getBoolean(PLACEMENTS_PROPERTY) && event.getServer().getTickCount() % TICKS_BETWEEN_PLACEMENTS == 0) placeBlock(level);
         if (!measured) {
@@ -47,5 +51,11 @@ public final class ViewMeasurementOnServer {
         int z = spawn.getZ() + RANDOM.nextInt(-PLACEMENT_RADIUS, PLACEMENT_RADIUS + 1);
         BlockPos top = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z), z);
         level.setBlock(top.above(RANDOM.nextInt(4)), PLACED.get(RANDOM.nextInt(PLACED.size())), Block.UPDATE_ALL);
+    }
+
+    private static boolean onDedicatedServer() {
+        return Launcher.INSTANCE.environment().findLaunchHandler(FMLLoader.launcherHandlerName())
+            .map(handler -> ((CommonLaunchHandler) handler).getDist().isDedicatedServer())
+            .orElse(false);
     }
 }
