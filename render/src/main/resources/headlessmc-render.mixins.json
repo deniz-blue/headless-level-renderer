@@ -9,6 +9,7 @@
   ],
   "server": [
     "GameRendererMixin",
+    "LevelParticleRecordingMixin",
     "LivingEntityRendererMixin",
     "ServerChunkCacheMixin"
   ],

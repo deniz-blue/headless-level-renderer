@@ -21,7 +21,9 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - entities and block entities drawn by Minecraft's own renderers from the live level
   - entities are tessellated on the level's thread (each frame on a client, each tick on a server) and drawn on the render thread
   - an entity or block entity type whose renderer throws is logged once and skipped by every view after that
-  - particles: a client view draws the client's own particles, which Minecraft spawns only near the player; a server view draws none (a particle needs a client level)
+  - particles: a client view draws the client's own particles, which Minecraft spawns only near the player
+    - a server view runs vanilla block `animateTick` around its own camera and draws its own torch flames (also soul and small flames), smoke and campfire smoke; other particle types are not drawn; a block whose `animateTick` throws is logged once and skipped
+    - some blocks' `animateTick` draws from the level's random, so an open server view shifts the server's random sequence
   - with Sable installed (optional): sublevels' plot chunks, and the block entities and entities in them, are drawn with their pose (`renderPose` on a client, `logicalPose` on a server); mobs and players riding a sublevel are drawn where Sable carries them
     - name tags on a sublevel face the camera, as vanilla's do
     - plot faces are shaded by the way they face in the world, as Sable shades them; on a server the shade is baked when a plot section is meshed, and the sublevel's sections are meshed again after it turns 2 degrees

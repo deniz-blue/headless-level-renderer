@@ -1,6 +1,7 @@
 package lt.tsx.headlessmc.render.server;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.logging.LogUtils;
 import lt.tsx.headlessmc.render.SurfacelessGlContext;
 import java.io.IOException;
@@ -20,6 +21,7 @@ import net.minecraft.client.color.block.BlockColors;
 import com.mojang.authlib.minecraft.UserApiService;
 import net.minecraft.client.color.item.ItemColors;
 import net.minecraft.client.gui.font.FontManager;
+import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.GameRenderer;
@@ -94,6 +96,7 @@ public final class HeadlessClient implements Executor {
             long start = System.nanoTime();
             SurfacelessGlContext.makeCurrentOnThisThread();
             RenderSystem.initRenderThread();
+            Tesselator.init();
             loadRenderingResources(gameDirectory);
             LOGGER.info("Headless client started on {} in {} ms", GL11.glGetString(GL11.GL_RENDERER), (System.nanoTime() - start) / 1_000_000);
             started.complete(null);
@@ -146,12 +149,14 @@ public final class HeadlessClient implements Executor {
         );
         minecraft.paintingTextures = new PaintingTextureManager(minecraft.textureManager);
         minecraft.mapDecorationTextures = new MapDecorationTextureManager(minecraft.textureManager);
+        ParticleEngine particleEngine = new ParticleEngine(null, minecraft.textureManager);
         reload(
             resources,
             minecraft.fontManager, new GrassColorReloadListener(), new FoliageColorReloadListener(), minecraft.modelManager, minecraft.entityModels,
             minecraft.blockEntityRenderDispatcher, itemBlockEntities, minecraft.itemRenderer, minecraft.blockRenderer, minecraft.entityRenderDispatcher,
-            minecraft.paintingTextures, minecraft.mapDecorationTextures
+            minecraft.paintingTextures, minecraft.mapDecorationTextures, particleEngine
         );
+        minecraft.particleEngine = particleEngine;
         minecraft.gameRenderer = new GameRenderer(minecraft, null, resources, null);
         minecraft.gameRenderer.reloadShaders(resources);
     }

@@ -33,7 +33,6 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.ParticleRenderType;
 import java.util.function.Predicate;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -157,7 +156,7 @@ final class LevelViewRenderer implements AutoCloseable {
         entitiesTessellatedFrom = meshes.camera();
     }
 
-    void draw(Camera camera, LevelLighting lighting, LevelSky sky, SubLevelPlots plots, @Nullable ParticleEngine particles, Consumer<Image> receiver) {
+    void draw(Camera camera, LevelLighting lighting, LevelSky sky, SubLevelPlots plots, ViewParticles particles, Consumer<Image> receiver) {
         RenderSystem.assertOnRenderThread();
         writeLightmap(lighting);
         Matrix4f projection = projection(options, target.width, target.height);
@@ -248,18 +247,13 @@ final class LevelViewRenderer implements AutoCloseable {
         VertexBuffer.unbind();
     }
 
-    private static void drawParticles(
-        @Nullable ParticleEngine particles, Camera camera, Frustum frustum, Matrix4f modelView, Predicate<ParticleRenderType> types
-    ) {
-        if (particles == null) return;
+    private static void drawParticles(ViewParticles particles, Camera camera, Frustum frustum, Matrix4f modelView, Predicate<ParticleRenderType> types) {
         Matrix4fStack view = RenderSystem.getModelViewStack();
         view.pushMatrix();
         view.set(modelView);
         RenderSystem.applyModelViewMatrix();
         try {
-            Minecraft minecraft = Minecraft.getInstance();
-            float partialTick = minecraft.getTimer().getGameTimeDeltaPartialTick(true);
-            particles.render(minecraft.gameRenderer.lightTexture(), new ViewCamera(camera), partialTick, frustum, types);
+            particles.draw(Minecraft.getInstance().gameRenderer.lightTexture(), new ViewCamera(camera), frustum, types);
         } finally {
             view.popMatrix();
             RenderSystem.applyModelViewMatrix();

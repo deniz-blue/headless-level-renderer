@@ -71,6 +71,7 @@ public final class LevelView implements AutoCloseable {
     private final AtomicBoolean framePending = new AtomicBoolean();
     private final AtomicBoolean uploadScheduled = new AtomicBoolean();
     private final AtomicReference<EntityMeshes> tessellatedEntities = new AtomicReference<>();
+    private final ServerViewParticles serverParticles = new ServerViewParticles();
     private volatile SubLevelPlots plots = SubLevelPlots.NONE;
     private final FrameStatistics.Counters counters = new FrameStatistics.Counters();
     private volatile Camera camera;
@@ -192,7 +193,10 @@ public final class LevelView implements AutoCloseable {
         lighting = LevelLighting.of(level, options.brightness());
         sky = LevelSky.of(level, camera, options.distanceInChunks());
         boolean drawOnlyFrameNow = onlyFrame != null && !onlyFrameRequested && everyColumnCopied && meshPending.isEmpty() && meshQueue.isEmpty() && sectionsMeshing.get() == 0;
-        if (!level.isClientSide() && (stream != null || drawOnlyFrameNow)) offerEntities(EntityMeshes.tessellate(level, camera, width, height, options, 1.0F, plots));
+        if (!level.isClientSide() && (stream != null || drawOnlyFrameNow)) {
+            serverParticles.tick(level, camera, options.distanceInChunks());
+            offerEntities(EntityMeshes.tessellate(level, camera, width, height, options, 1.0F, plots));
+        }
         if (drawOnlyFrameNow) {
             onlyFrameRequested = true;
             renderThread.execute(this::drawOnlyFrame);
@@ -474,7 +478,7 @@ public final class LevelView implements AutoCloseable {
         renderer.forgetSectionsOutside(SectionPos.of(BlockPos.containing(camera.x(), camera.y(), camera.z())), options.distanceInChunks(), plots);
         EntityMeshes entities = tessellatedEntities.getAndSet(null);
         if (entities != null) renderer.uploadEntities(entities);
-        renderer.draw(camera, lighting, sky, plots, level.isClientSide() ? Minecraft.getInstance().particleEngine : null, frames);
+        renderer.draw(camera, lighting, sky, plots, level.isClientSide() ? ViewParticles.CLIENT : serverParticles, frames);
         counters.frameDrawn(System.nanoTime() - start);
         return true;
     }

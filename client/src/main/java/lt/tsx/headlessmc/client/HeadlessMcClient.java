@@ -13,6 +13,7 @@ import lt.tsx.headlessmc.session.Extensions;
 import lt.tsx.headlessmc.session.HandlerRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -51,6 +52,9 @@ public final class HeadlessMcClient {
             // Minecraft applies received light data only from LevelRenderer.renderLevel, which noRender skips.
             minecraft.level.pollLightUpdates();
             minecraft.level.getChunkSource().getLightEngine().runLightUpdates();
+            // Minecraft drops particles more than 32 blocks from the main camera, which only GameRenderer.renderLevel moves.
+            Entity viewer = minecraft.getCameraEntity();
+            if (viewer != null) minecraft.gameRenderer.getMainCamera().setup(minecraft.level, viewer, false, false, 1.0F);
         }
         LevelViews.tickClientViews();
     }
