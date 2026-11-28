@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 record KineticPartRenderer(Map<Block, Part> parts, Block shaft) implements BlockEntityRenderer<KineticBlockEntity> {
-    enum Part { WHOLE_MODEL, SHAFT, SHAFT_HALF_FACING, SHAFT_HALF_FACING_AWAY }
+    enum Part { WHOLE_MODEL, SHAFT, SHAFT_HALF_FACING, SHAFT_HALF_FACING_AWAY, MILLSTONE_COG, PUMP_COG, DRILL_HEAD }
 
     @Override
     public void render(KineticBlockEntity blockEntity, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
@@ -36,6 +36,11 @@ record KineticPartRenderer(Map<Block, Part> parts, Block shaft) implements Block
                 Direction facing = state.getValue(BlockStateProperties.FACING);
                 KineticTransforms.faceTowards(pose, part == Part.SHAFT_HALF_FACING ? facing : facing.getOpposite());
                 yield PartialModels.get(PartialModels.SHAFT_HALF);
+            }
+            case MILLSTONE_COG -> PartialModels.get(PartialModels.MILLSTONE_COG);
+            case PUMP_COG, DRILL_HEAD -> {
+                KineticTransforms.faceTowards(pose, state.getValue(BlockStateProperties.FACING));
+                yield PartialModels.get(part == Part.PUMP_COG ? PartialModels.PUMP_COG : PartialModels.DRILL_HEAD);
             }
         };
         pose.translate(-0.5F, -0.5F, -0.5F);

@@ -5,6 +5,8 @@ import com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlockEn
 import com.simibubi.create.content.contraptions.gantry.GantryCarriageBlockEntity;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.belt.BeltBlockEntity;
+import com.simibubi.create.content.kinetics.mixer.MechanicalMixerBlockEntity;
+import com.simibubi.create.content.kinetics.press.MechanicalPressBlockEntity;
 import com.simibubi.create.content.processing.burner.BlazeBurnerBlockEntity;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,10 @@ final class CreateRenderers {
             Map.entry(block("metal_girder_encased_shaft"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("encased_chain_drive"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("adjustable_chain_gearshift"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("mechanical_press"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("millstone"), KineticPartRenderer.Part.MILLSTONE_COG),
+            Map.entry(block("mechanical_pump"), KineticPartRenderer.Part.PUMP_COG),
+            Map.entry(block("mechanical_drill"), KineticPartRenderer.Part.DRILL_HEAD),
             Map.entry(block("mechanical_piston"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("sticky_mechanical_piston"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("gantry_carriage"), KineticPartRenderer.Part.SHAFT),
@@ -56,6 +62,9 @@ final class CreateRenderers {
         EncasedCogRenderer encasedCog = new EncasedCogRenderer();
         List.of("andesite_encased_cogwheel", "brass_encased_cogwheel", "andesite_encased_large_cogwheel", "brass_encased_large_cogwheel")
             .forEach(name -> register(block(name), KineticBlockEntity.class, encasedCog));
+        register(block("encased_fan"), KineticBlockEntity.class, new EncasedFanRenderer());
+        register(block("mechanical_press"), MechanicalPressBlockEntity.class, new PressRenderer(kinetic));
+        register(block("mechanical_mixer"), MechanicalMixerBlockEntity.class, new MixerRenderer());
         register(block("belt"), BeltBlockEntity.class, new BeltRenderer());
         register(block("blaze_burner"), BlazeBurnerBlockEntity.class, new BlazeBurnerRenderer());
         for (String contraption : CONTRAPTION_ENTITIES) {
