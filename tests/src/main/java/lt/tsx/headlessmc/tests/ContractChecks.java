@@ -81,11 +81,13 @@ public final class ContractChecks {
 
     private static void systemChatDecodes(Session session, Stage stage) throws Exception {
         PacketReceived packet = EventWait.after(session, PacketReceived.class,
-            received -> received.name().equals("minecraft:system_chat") && received.fields().getAsJsonObject("content").has("translate"),
+            received -> received.name().equals("minecraft:system_chat") && isListAnswer(received.fields().getAsJsonObject("content")),
             () -> sent(session.perform(new Command("list"))));
-        String translate = packet.fields().getAsJsonObject("content").get("translate").getAsString();
-        require(translate.equals("commands.list.players"), "system chat translate key " + translate);
         require(!packet.fields().get("overlay").getAsBoolean(), "system chat overlay is true");
+    }
+
+    private static boolean isListAnswer(JsonObject content) {
+        return content.has("translate") && content.get("translate").getAsString().equals("commands.list.players");
     }
 
     private static void rawChatCommand(Session session, Stage stage) throws Exception {
