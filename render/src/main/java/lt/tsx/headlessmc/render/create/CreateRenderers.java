@@ -10,19 +10,24 @@ import com.simibubi.create.content.logistics.tunnel.BeltTunnelBlockEntity;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.belt.BeltBlockEntity;
 import com.simibubi.create.content.kinetics.crank.HandCrankBlockEntity;
+import com.simibubi.create.content.kinetics.crank.ValveHandleBlockEntity;
 import com.simibubi.create.content.kinetics.gauge.GaugeBlockEntity;
 import com.simibubi.create.content.kinetics.mixer.MechanicalMixerBlockEntity;
 import com.simibubi.create.content.kinetics.press.MechanicalPressBlockEntity;
 import com.simibubi.create.content.processing.burner.BlazeBurnerBlockEntity;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -36,7 +41,7 @@ final class CreateRenderers {
 
     @SuppressWarnings("unchecked")
     static Set<Block> register() {
-        Map<Block, KineticPartRenderer.Part> kineticParts = Map.ofEntries(
+        Map<Block, KineticPartRenderer.Part> kineticParts = new HashMap<>(Map.ofEntries(
             Map.entry(block("shaft"), KineticPartRenderer.Part.WHOLE_MODEL),
             Map.entry(block("cogwheel"), KineticPartRenderer.Part.WHOLE_MODEL),
             Map.entry(block("large_cogwheel"), KineticPartRenderer.Part.LARGE_COGWHEEL),
@@ -64,7 +69,11 @@ final class CreateRenderers {
             Map.entry(block("hand_crank"), KineticPartRenderer.Part.WHOLE_MODEL),
             Map.entry(block("speedometer"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("stressometer"), KineticPartRenderer.Part.SHAFT)
-        );
+        ));
+        List<Block> valveHandles = Stream.concat(Stream.of("copper"), Arrays.stream(DyeColor.values()).map(DyeColor::getName))
+            .map(name -> block(name + "_valve_handle"))
+            .toList();
+        valveHandles.forEach(valveHandle -> kineticParts.put(valveHandle, KineticPartRenderer.Part.WHOLE_MODEL));
         KineticPartRenderer kinetic = new KineticPartRenderer(kineticParts, block("shaft"));
         kineticParts.keySet().forEach(block -> register(block, KineticBlockEntity.class, kinetic));
         register(block("mechanical_bearing"), MechanicalBearingBlockEntity.class, new BearingRenderer<>(kinetic));
@@ -83,6 +92,8 @@ final class CreateRenderers {
         register(block("mechanical_mixer"), MechanicalMixerBlockEntity.class, new MixerRenderer());
         register(block("belt"), BeltBlockEntity.class, new BeltRenderer());
         register(block("blaze_burner"), BlazeBurnerBlockEntity.class, new BlazeBurnerRenderer());
+        ValveHandleRenderer valveHandle = new ValveHandleRenderer(kinetic);
+        valveHandles.forEach(block -> register(block, ValveHandleBlockEntity.class, valveHandle));
         GaugeRenderer gauge = new GaugeRenderer(kinetic);
         List.of("speedometer", "stressometer").forEach(name -> register(block(name), GaugeBlockEntity.class, gauge));
         FunnelRenderer funnel = new FunnelRenderer();
