@@ -164,6 +164,7 @@ public final class HeadlessClient implements Executor {
             minecraft.paintingTextures, minecraft.mapDecorationTextures, particleEngine
         );
         minecraft.particleEngine = particleEngine;
+        if (ModList.get().isLoaded("create")) CreateOnServerViews.assignRenderLayers();
         minecraft.gameRenderer = new GameRenderer(minecraft, null, resources, null);
         minecraft.gameRenderer.reloadShaders(resources);
     }

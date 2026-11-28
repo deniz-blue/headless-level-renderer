@@ -2,6 +2,7 @@ package lt.tsx.headlessmc.render.create;
 
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.belt.BeltBlockEntity;
+import com.simibubi.create.content.processing.burner.BlazeBurnerBlockEntity;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -28,11 +29,14 @@ final class CreateRenderers {
         );
         KineticPartRenderer kinetic = new KineticPartRenderer(kineticParts, block("shaft"), block("large_cogwheel"));
         BeltRenderer belt = new BeltRenderer();
+        BlazeBurnerRenderer blazeBurner = new BlazeBurnerRenderer();
         for (BlockEntityType<?> type : BuiltInRegistries.BLOCK_ENTITY_TYPE) {
             if (kineticParts.keySet().stream().anyMatch(block -> type.isValid(block.defaultBlockState()))) {
                 register(type, KineticBlockEntity.class, kinetic);
             } else if (type.isValid(block("belt").defaultBlockState())) {
                 register(type, BeltBlockEntity.class, belt);
+            } else if (type.isValid(block("blaze_burner").defaultBlockState())) {
+                register(type, BlazeBurnerBlockEntity.class, blazeBurner);
             }
         }
         return kineticParts.entrySet().stream()

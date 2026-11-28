@@ -19,6 +19,10 @@ public final class CreateOnServerViews {
         blocksLeftOutOfSections = CreateRenderers.register();
     }
 
+    public static void assignRenderLayers() {
+        CreateRenderLayers.assignFromTextures();
+    }
+
     public static boolean leftOutOfSections(BlockState state) {
         return blocksLeftOutOfSections.contains(state.getBlock());
     }

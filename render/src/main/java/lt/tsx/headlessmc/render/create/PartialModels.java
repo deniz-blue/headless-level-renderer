@@ -18,11 +18,27 @@ final class PartialModels {
     static final ModelResourceLocation BELT_DIAGONAL_START = block("belt/diagonal_start");
     static final ModelResourceLocation BELT_DIAGONAL_MIDDLE = block("belt/diagonal_middle");
     static final ModelResourceLocation BELT_DIAGONAL_END = block("belt/diagonal_end");
+    static final ModelResourceLocation BLAZE_INERT = block("blaze_burner/blaze/inert");
+    static final ModelResourceLocation BLAZE_IDLE = block("blaze_burner/blaze/idle");
+    static final ModelResourceLocation BLAZE_ACTIVE = block("blaze_burner/blaze/active");
+    static final ModelResourceLocation BLAZE_SUPER = block("blaze_burner/blaze/super");
+    static final ModelResourceLocation BLAZE_SUPER_ACTIVE = block("blaze_burner/blaze/super_active");
+    static final ModelResourceLocation BLAZE_GOGGLES = block("blaze_burner/goggles");
+    static final ModelResourceLocation BLAZE_GOGGLES_SMALL = block("blaze_burner/goggles_small");
+    static final ModelResourceLocation BLAZE_FLAME = block("blaze_burner/flame");
+    static final ModelResourceLocation BLAZE_RODS = block("blaze_burner/rods_small");
+    static final ModelResourceLocation BLAZE_RODS_2 = block("blaze_burner/rods_large");
+    static final ModelResourceLocation BLAZE_SUPER_RODS = block("blaze_burner/superheated_rods_small");
+    static final ModelResourceLocation BLAZE_SUPER_RODS_2 = block("blaze_burner/superheated_rods_large");
+    static final ModelResourceLocation TRAIN_HAT = entity("train_hat");
+    static final ModelResourceLocation LOGISTICS_HAT = entity("logistics_hat");
 
     static final List<ModelResourceLocation> ALL = List.of(
         SHAFT_HALF, BELT_PULLEY,
         BELT_START, BELT_MIDDLE, BELT_END, BELT_START_BOTTOM, BELT_MIDDLE_BOTTOM, BELT_END_BOTTOM,
-        BELT_DIAGONAL_START, BELT_DIAGONAL_MIDDLE, BELT_DIAGONAL_END
+        BELT_DIAGONAL_START, BELT_DIAGONAL_MIDDLE, BELT_DIAGONAL_END,
+        BLAZE_INERT, BLAZE_IDLE, BLAZE_ACTIVE, BLAZE_SUPER, BLAZE_SUPER_ACTIVE, BLAZE_GOGGLES, BLAZE_GOGGLES_SMALL, BLAZE_FLAME,
+        BLAZE_RODS, BLAZE_RODS_2, BLAZE_SUPER_RODS, BLAZE_SUPER_RODS_2, TRAIN_HAT, LOGISTICS_HAT
     );
 
     private PartialModels() {
@@ -38,5 +54,9 @@ final class PartialModels {
 
     private static ModelResourceLocation block(String path) {
         return ModelResourceLocation.standalone(create("block/" + path));
+    }
+
+    private static ModelResourceLocation entity(String path) {
+        return ModelResourceLocation.standalone(create("entity/" + path));
     }
 }
