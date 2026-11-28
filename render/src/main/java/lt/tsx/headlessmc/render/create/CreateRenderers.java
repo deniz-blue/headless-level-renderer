@@ -10,6 +10,7 @@ import com.simibubi.create.content.logistics.tunnel.BeltTunnelBlockEntity;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.belt.BeltBlockEntity;
 import com.simibubi.create.content.kinetics.crank.HandCrankBlockEntity;
+import com.simibubi.create.content.kinetics.gauge.GaugeBlockEntity;
 import com.simibubi.create.content.kinetics.mixer.MechanicalMixerBlockEntity;
 import com.simibubi.create.content.kinetics.press.MechanicalPressBlockEntity;
 import com.simibubi.create.content.processing.burner.BlazeBurnerBlockEntity;
@@ -60,7 +61,9 @@ final class CreateRenderers {
             Map.entry(block("windmill_bearing"), KineticPartRenderer.Part.SHAFT_HALF_FACING_AWAY),
             Map.entry(block("clockwork_bearing"), KineticPartRenderer.Part.SHAFT_HALF_FACING_AWAY),
             Map.entry(block("rotation_speed_controller"), KineticPartRenderer.Part.SHAFT),
-            Map.entry(block("hand_crank"), KineticPartRenderer.Part.WHOLE_MODEL)
+            Map.entry(block("hand_crank"), KineticPartRenderer.Part.WHOLE_MODEL),
+            Map.entry(block("speedometer"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("stressometer"), KineticPartRenderer.Part.SHAFT)
         );
         KineticPartRenderer kinetic = new KineticPartRenderer(kineticParts, block("shaft"));
         kineticParts.keySet().forEach(block -> register(block, KineticBlockEntity.class, kinetic));
@@ -80,6 +83,8 @@ final class CreateRenderers {
         register(block("mechanical_mixer"), MechanicalMixerBlockEntity.class, new MixerRenderer());
         register(block("belt"), BeltBlockEntity.class, new BeltRenderer());
         register(block("blaze_burner"), BlazeBurnerBlockEntity.class, new BlazeBurnerRenderer());
+        GaugeRenderer gauge = new GaugeRenderer(kinetic);
+        List.of("speedometer", "stressometer").forEach(name -> register(block(name), GaugeBlockEntity.class, gauge));
         FunnelRenderer funnel = new FunnelRenderer();
         List.of("andesite_funnel", "brass_funnel", "andesite_belt_funnel", "brass_belt_funnel").forEach(name -> register(block(name), FunnelBlockEntity.class, funnel));
         TunnelRenderer tunnel = new TunnelRenderer();
