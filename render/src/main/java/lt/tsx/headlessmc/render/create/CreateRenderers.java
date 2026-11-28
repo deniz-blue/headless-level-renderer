@@ -2,6 +2,7 @@ package lt.tsx.headlessmc.render.create;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlockEntity;
+import com.simibubi.create.content.contraptions.gantry.GantryCarriageBlockEntity;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.belt.BeltBlockEntity;
 import com.simibubi.create.content.processing.burner.BlazeBurnerBlockEntity;
@@ -17,6 +18,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
 
 final class CreateRenderers {
     private static final List<String> CONTRAPTION_ENTITIES = List.of("contraption", "stationary_contraption", "gantry_contraption", "carriage_contraption");
@@ -26,31 +28,25 @@ final class CreateRenderers {
 
     @SuppressWarnings("unchecked")
     static Set<Block> register() {
-        Map<Block, KineticPartRenderer.Part> kineticParts = Map.of(
-            block("shaft"), KineticPartRenderer.Part.WHOLE_MODEL,
-            block("cogwheel"), KineticPartRenderer.Part.WHOLE_MODEL,
-            block("large_cogwheel"), KineticPartRenderer.Part.WHOLE_MODEL,
-            block("gantry_shaft"), KineticPartRenderer.Part.WHOLE_MODEL,
-            block("andesite_encased_shaft"), KineticPartRenderer.Part.SHAFT,
-            block("brass_encased_shaft"), KineticPartRenderer.Part.SHAFT,
-            block("creative_motor"), KineticPartRenderer.Part.SHAFT_HALF_FACING,
-            block("mechanical_bearing"), KineticPartRenderer.Part.SHAFT_HALF_FACING_AWAY
+        Map<Block, KineticPartRenderer.Part> kineticParts = Map.ofEntries(
+            Map.entry(block("shaft"), KineticPartRenderer.Part.WHOLE_MODEL),
+            Map.entry(block("cogwheel"), KineticPartRenderer.Part.WHOLE_MODEL),
+            Map.entry(block("large_cogwheel"), KineticPartRenderer.Part.WHOLE_MODEL),
+            Map.entry(block("gantry_shaft"), KineticPartRenderer.Part.WHOLE_MODEL),
+            Map.entry(block("andesite_encased_shaft"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("brass_encased_shaft"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("mechanical_piston"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("sticky_mechanical_piston"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("gantry_carriage"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("creative_motor"), KineticPartRenderer.Part.SHAFT_HALF_FACING),
+            Map.entry(block("mechanical_bearing"), KineticPartRenderer.Part.SHAFT_HALF_FACING_AWAY)
         );
         KineticPartRenderer kinetic = new KineticPartRenderer(kineticParts, block("shaft"), block("large_cogwheel"));
-        BeltRenderer belt = new BeltRenderer();
-        BlazeBurnerRenderer blazeBurner = new BlazeBurnerRenderer();
-        BearingRenderer bearing = new BearingRenderer(kinetic);
-        for (BlockEntityType<?> type : BuiltInRegistries.BLOCK_ENTITY_TYPE) {
-            if (type.isValid(block("mechanical_bearing").defaultBlockState())) {
-                register(type, MechanicalBearingBlockEntity.class, bearing);
-            } else if (kineticParts.keySet().stream().anyMatch(block -> type.isValid(block.defaultBlockState()))) {
-                register(type, KineticBlockEntity.class, kinetic);
-            } else if (type.isValid(block("belt").defaultBlockState())) {
-                register(type, BeltBlockEntity.class, belt);
-            } else if (type.isValid(block("blaze_burner").defaultBlockState())) {
-                register(type, BlazeBurnerBlockEntity.class, blazeBurner);
-            }
-        }
+        kineticParts.keySet().forEach(block -> register(block, KineticBlockEntity.class, kinetic));
+        register(block("mechanical_bearing"), MechanicalBearingBlockEntity.class, new BearingRenderer(kinetic));
+        register(block("gantry_carriage"), GantryCarriageBlockEntity.class, new GantryCarriageRenderer(kinetic));
+        register(block("belt"), BeltBlockEntity.class, new BeltRenderer());
+        register(block("blaze_burner"), BlazeBurnerBlockEntity.class, new BlazeBurnerRenderer());
         for (String contraption : CONTRAPTION_ENTITIES) {
             EntityRenderers.register((EntityType<AbstractContraptionEntity>) BuiltInRegistries.ENTITY_TYPE.get(PartialModels.create(contraption)), ContraptionRenderer::new);
         }
@@ -61,8 +57,11 @@ final class CreateRenderers {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T extends BlockEntity> void register(BlockEntityType<?> type, Class<T> blockEntity, BlockEntityRenderer<T> renderer) {
-        BlockEntityRenderers.register((BlockEntityType<T>) type, context -> renderer);
+    private static <T extends BlockEntity> void register(Block block, Class<T> blockEntity, BlockEntityRenderer<T> renderer) {
+        BlockState state = block.defaultBlockState();
+        for (BlockEntityType<?> type : BuiltInRegistries.BLOCK_ENTITY_TYPE) {
+            if (type.isValid(state)) BlockEntityRenderers.register((BlockEntityType<T>) type, context -> renderer);
+        }
     }
 
     private static Block block(String path) {

@@ -18,6 +18,7 @@ final class PartialModels {
     static final ModelResourceLocation BELT_DIAGONAL_START = block("belt/diagonal_start");
     static final ModelResourceLocation BELT_DIAGONAL_MIDDLE = block("belt/diagonal_middle");
     static final ModelResourceLocation BELT_DIAGONAL_END = block("belt/diagonal_end");
+    static final ModelResourceLocation GANTRY_COGS = block("gantry_carriage/wheels");
     static final ModelResourceLocation BEARING_TOP = block("bearing/top");
     static final ModelResourceLocation BEARING_TOP_WOODEN = block("bearing/top_wooden");
     static final ModelResourceLocation BLAZE_INERT = block("blaze_burner/blaze/inert");
@@ -36,7 +37,7 @@ final class PartialModels {
     static final ModelResourceLocation LOGISTICS_HAT = entity("logistics_hat");
 
     static final List<ModelResourceLocation> ALL = List.of(
-        SHAFT_HALF, BELT_PULLEY, BEARING_TOP, BEARING_TOP_WOODEN,
+        SHAFT_HALF, BELT_PULLEY, BEARING_TOP, BEARING_TOP_WOODEN, GANTRY_COGS,
         BELT_START, BELT_MIDDLE, BELT_END, BELT_START_BOTTOM, BELT_MIDDLE_BOTTOM, BELT_END_BOTTOM,
         BELT_DIAGONAL_START, BELT_DIAGONAL_MIDDLE, BELT_DIAGONAL_END,
         BLAZE_INERT, BLAZE_IDLE, BLAZE_ACTIVE, BLAZE_SUPER, BLAZE_SUPER_ACTIVE, BLAZE_GOGGLES, BLAZE_GOGGLES_SMALL, BLAZE_FLAME,
