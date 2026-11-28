@@ -33,18 +33,29 @@ final class CreateRenderers {
             Map.entry(block("cogwheel"), KineticPartRenderer.Part.WHOLE_MODEL),
             Map.entry(block("large_cogwheel"), KineticPartRenderer.Part.WHOLE_MODEL),
             Map.entry(block("gantry_shaft"), KineticPartRenderer.Part.WHOLE_MODEL),
+            Map.entry(block("turntable"), KineticPartRenderer.Part.WHOLE_MODEL),
+            Map.entry(block("powered_shaft"), KineticPartRenderer.Part.WHOLE_MODEL),
+            Map.entry(block("crushing_wheel"), KineticPartRenderer.Part.WHOLE_MODEL),
             Map.entry(block("andesite_encased_shaft"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("brass_encased_shaft"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("metal_girder_encased_shaft"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("encased_chain_drive"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("adjustable_chain_gearshift"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("mechanical_piston"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("sticky_mechanical_piston"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("gantry_carriage"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("creative_motor"), KineticPartRenderer.Part.SHAFT_HALF_FACING),
             Map.entry(block("mechanical_bearing"), KineticPartRenderer.Part.SHAFT_HALF_FACING_AWAY)
         );
-        KineticPartRenderer kinetic = new KineticPartRenderer(kineticParts, block("shaft"), block("large_cogwheel"));
+        KineticPartRenderer kinetic = new KineticPartRenderer(kineticParts, block("shaft"));
         kineticParts.keySet().forEach(block -> register(block, KineticBlockEntity.class, kinetic));
         register(block("mechanical_bearing"), MechanicalBearingBlockEntity.class, new BearingRenderer(kinetic));
         register(block("gantry_carriage"), GantryCarriageBlockEntity.class, new GantryCarriageRenderer(kinetic));
+        ShaftHalvesRenderer shaftHalves = new ShaftHalvesRenderer();
+        List.of("gearbox", "clutch", "gearshift", "sequenced_gearshift").forEach(name -> register(block(name), KineticBlockEntity.class, shaftHalves));
+        EncasedCogRenderer encasedCog = new EncasedCogRenderer();
+        List.of("andesite_encased_cogwheel", "brass_encased_cogwheel", "andesite_encased_large_cogwheel", "brass_encased_large_cogwheel")
+            .forEach(name -> register(block(name), KineticBlockEntity.class, encasedCog));
         register(block("belt"), BeltBlockEntity.class, new BeltRenderer());
         register(block("blaze_burner"), BlazeBurnerBlockEntity.class, new BlazeBurnerRenderer());
         for (String contraption : CONTRAPTION_ENTITIES) {

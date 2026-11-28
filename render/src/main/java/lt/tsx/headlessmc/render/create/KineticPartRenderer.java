@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
-record KineticPartRenderer(Map<Block, Part> parts, Block shaft, Block largeCogwheel) implements BlockEntityRenderer<KineticBlockEntity> {
+record KineticPartRenderer(Map<Block, Part> parts, Block shaft) implements BlockEntityRenderer<KineticBlockEntity> {
     enum Part { WHOLE_MODEL, SHAFT, SHAFT_HALF_FACING, SHAFT_HALF_FACING_AWAY }
 
     @Override
@@ -24,7 +24,7 @@ record KineticPartRenderer(Map<Block, Part> parts, Block shaft, Block largeCogwh
         Direction.Axis axis = KineticTransforms.rotationAxis(state);
         pose.pushPose();
         pose.translate(0.5F, 0.5F, 0.5F);
-        KineticTransforms.rotateAboutCentre(pose, blockEntity, axis, partialTick, startingAngle(state, axis, blockEntity));
+        KineticTransforms.rotateAboutCentre(pose, blockEntity, axis, partialTick, KineticTransforms.startingAngle(state, axis, blockEntity.getBlockPos()));
         BlockState modelState = state;
         BakedModel model = switch (part) {
             case WHOLE_MODEL -> Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
@@ -41,11 +41,5 @@ record KineticPartRenderer(Map<Block, Part> parts, Block shaft, Block largeCogwh
         pose.translate(-0.5F, -0.5F, -0.5F);
         ShadedModels.draw(model, modelState, pose.last(), buffers, FaceShading.of(blockEntity.getLevel()), light);
         pose.popPose();
-    }
-
-    // Create's KineticBlockEntityVisual.rotationOffset, which also turns large cogs a quarter tooth so they mesh with small ones.
-    private float startingAngle(BlockState state, Direction.Axis axis, KineticBlockEntity blockEntity) {
-        if (KineticTransforms.startsHalfToothOn(axis, blockEntity.getBlockPos())) return 22.5F;
-        return state.getBlock() == largeCogwheel ? 11.25F : 0.0F;
     }
 }

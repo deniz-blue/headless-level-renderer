@@ -34,8 +34,7 @@ record GantryCarriageRenderer(KineticPartRenderer shaft) implements BlockEntityR
 
         pose.pushPose();
         pose.translate(0.5F, 0.5F, 0.5F);
-        pose.mulPose(Axis.YP.rotationDegrees(KineticTransforms.horizontalAngle(facing)));
-        pose.mulPose(Axis.XP.rotationDegrees(facing == Direction.UP ? 0.0F : facing == Direction.DOWN ? 180.0F : 90.0F));
+        KineticTransforms.turnUpTowards(pose, facing);
         pose.mulPose(Axis.YP.rotationDegrees(alongFirst ^ facing.getAxis() == Direction.Axis.X ? 0.0F : 90.0F));
         pose.translate(0.0F, -0.5625F, 0.0F);
         pose.mulPose(Axis.XP.rotationDegrees(-degrees));

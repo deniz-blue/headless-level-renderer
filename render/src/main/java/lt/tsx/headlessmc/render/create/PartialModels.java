@@ -8,6 +8,8 @@ import net.minecraft.resources.ResourceLocation;
 
 final class PartialModels {
     static final ModelResourceLocation SHAFT_HALF = block("shaft_half");
+    static final ModelResourceLocation SHAFTLESS_COGWHEEL = block("cogwheel_shaftless");
+    static final ModelResourceLocation SHAFTLESS_LARGE_COGWHEEL = block("large_cogwheel_shaftless");
     static final ModelResourceLocation BELT_PULLEY = block("belt_pulley");
     static final ModelResourceLocation BELT_START = block("belt/start");
     static final ModelResourceLocation BELT_MIDDLE = block("belt/middle");
@@ -37,7 +39,7 @@ final class PartialModels {
     static final ModelResourceLocation LOGISTICS_HAT = entity("logistics_hat");
 
     static final List<ModelResourceLocation> ALL = List.of(
-        SHAFT_HALF, BELT_PULLEY, BEARING_TOP, BEARING_TOP_WOODEN, GANTRY_COGS,
+        SHAFT_HALF, SHAFTLESS_COGWHEEL, SHAFTLESS_LARGE_COGWHEEL, BELT_PULLEY, BEARING_TOP, BEARING_TOP_WOODEN, GANTRY_COGS,
         BELT_START, BELT_MIDDLE, BELT_END, BELT_START_BOTTOM, BELT_MIDDLE_BOTTOM, BELT_END_BOTTOM,
         BELT_DIAGONAL_START, BELT_DIAGONAL_MIDDLE, BELT_DIAGONAL_END,
         BLAZE_INERT, BLAZE_IDLE, BLAZE_ACTIVE, BLAZE_SUPER, BLAZE_SUPER_ACTIVE, BLAZE_GOGGLES, BLAZE_GOGGLES_SMALL, BLAZE_FLAME,

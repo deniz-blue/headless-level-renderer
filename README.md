@@ -29,7 +29,7 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
     - plot faces are shaded by the way they face in the world, as Sable shades them; on a server the shade is baked when a plot section is meshed, and the sublevel's sections are meshed again after it turns 2 degrees
   - on a server: Fancy graphics, as a client's default (leaves are see-through)
   - on a server: blocks and entities from mods use the mods' resource packs; mods' block entity renderers and model swaps are client setup that a server never runs
-  - with Create on a server: shafts, cogwheels, large cogwheels, encased shafts, gantry shafts, the shafts of creative motors, bearings, pistons and gantry carriages, and the carriage's cogs turn, drawn from Create's block models with its speed and angle offsets
+  - with Create on a server: shafts, cogwheels, large cogwheels, encased shafts, gantry shafts, the shafts of creative motors, bearings, pistons and gantry carriages, the carriage's cogs, gearboxes, clutches, gearshifts, chain drives, encased cogwheels, turntables, powered shafts and crushing wheels turn, drawn from Create's block models with its speed and angle offsets
   - with Create on a server: belts draw with their texture scrolling at the belt's speed, their pulleys turning and the items on them (no shadow under the items)
   - with Create on a server: the blaze inside a blaze burner draws in each heat state with its rods, flame, goggles and hat; an unfed blaze faces the picture's camera instead of the nearest player
   - with Create on a server: Create blocks with see-through texture pixels draw cutout or translucent, read from their textures
