@@ -2,7 +2,7 @@ package lt.tsx.headlessmc.render.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import lt.tsx.headlessmc.render.CreateKineticBlocks;
+import lt.tsx.headlessmc.render.create.CreateOnServerViews;
 import lt.tsx.headlessmc.render.LevelSectionRegion;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
@@ -27,6 +27,6 @@ abstract class BlockRenderDispatcherMixin {
         BlockState state, BlockPos pos, BlockAndTintGetter level, PoseStack pose, VertexConsumer consumer, boolean checkSides,
         RandomSource random, ModelData modelData, RenderType renderType, CallbackInfo callback
     ) {
-        if (level instanceof LevelSectionRegion && CreateKineticBlocks.spinsWholeModel(state)) callback.cancel();
+        if (level instanceof LevelSectionRegion && CreateOnServerViews.leftOutOfSections(state)) callback.cancel();
     }
 }

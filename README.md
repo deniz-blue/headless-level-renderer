@@ -29,7 +29,9 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
     - plot faces are shaded by the way they face in the world, as Sable shades them; on a server the shade is baked when a plot section is meshed, and the sublevel's sections are meshed again after it turns 2 degrees
   - on a server: Fancy graphics, as a client's default (leaves are see-through)
   - on a server: blocks and entities from mods use the mods' resource packs; mods' block entity renderers and model swaps are client setup that a server never runs
-  - with Create on a server: shafts, cogwheels, large cogwheels, encased shafts and the shafts of creative motors and bearings turn, drawn from Create's block models with its speed and angle offsets; belts, the blaze inside a blaze burner, contraptions and every other Create block entity part are missing
+  - with Create on a server: shafts, cogwheels, large cogwheels, encased shafts and the shafts of creative motors and bearings turn, drawn from Create's block models with its speed and angle offsets
+  - with Create on a server: belts draw with their texture scrolling at the belt's speed, their pulleys turning and the items on them (no shadow under the items)
+  - with Create on a server: the blaze inside a blaze burner, contraptions and every other Create block entity part are missing
   - with Create on a client: Flywheel must be off (`backend = "flywheel:off"` in `flywheel-client.toml`, a default in `client/defaultconfigs`); with Flywheel on, Create draws its kinetic blocks only through Flywheel and they are missing from pictures
   - on a server: no players; state that only a client animates stays at rest (chest and shulker lids, enchanting table books, `AnimationState` mobs such as wardens, frogs and camels); entities move 20 times a second; no fishing lines
   - heights, biome colours (no blending between biomes), light, sky and fog come from the level as vanilla computes them; no sun, moon, stars or clouds

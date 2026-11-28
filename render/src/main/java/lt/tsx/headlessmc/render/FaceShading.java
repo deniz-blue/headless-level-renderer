@@ -6,8 +6,8 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.client.model.lighting.QuadLighter;
 import org.joml.Vector3fc;
 
-record FaceShading(boolean constantAmbientLight) {
-    static FaceShading of(Level level) {
+public record FaceShading(boolean constantAmbientLight) {
+    public static FaceShading of(Level level) {
         return new FaceShading(DimensionSpecialEffects.forType(level.dimensionType()).constantAmbientLight());
     }
 
@@ -36,7 +36,7 @@ record FaceShading(boolean constantAmbientLight) {
         return value > 0.0F ? value * value * value : 0.0F;
     }
 
-    float shade(float normalX, float normalY, float normalZ, boolean shade) {
+    public float shade(float normalX, float normalY, float normalZ, boolean shade) {
         if (!shade) return constantAmbientLight ? 0.9F : 1.0F;
         return QuadLighter.calculateShade(normalX, normalY, normalZ, constantAmbientLight);
     }

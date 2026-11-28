@@ -3,7 +3,7 @@ package lt.tsx.headlessmc.render.server;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.logging.LogUtils;
-import lt.tsx.headlessmc.render.CreateKineticBlocks;
+import lt.tsx.headlessmc.render.create.CreateOnServerViews;
 import lt.tsx.headlessmc.render.SurfacelessGlContext;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -147,7 +147,7 @@ public final class HeadlessClient implements Executor {
         minecraft.blockEntityRenderDispatcher = new BlockEntityRenderDispatcher(
             minecraft.font, minecraft.entityModels, minecraft::getBlockRenderer, minecraft::getItemRenderer, minecraft::getEntityRenderDispatcher
         );
-        if (ModList.get().isLoaded("create")) CreateKineticBlocks.registerSpinningRenderers();
+        if (ModList.get().isLoaded("create")) CreateOnServerViews.registerRenderers();
         BlockEntityWithoutLevelRenderer itemBlockEntities = new BlockEntityWithoutLevelRenderer(minecraft.blockEntityRenderDispatcher, minecraft.entityModels);
         minecraft.itemRenderer = new ItemRenderer(minecraft, minecraft.textureManager, minecraft.modelManager, minecraft.itemColors, itemBlockEntities);
         minecraft.blockRenderer = new BlockRenderDispatcher(minecraft.modelManager.getBlockModelShaper(), itemBlockEntities, blockColors);

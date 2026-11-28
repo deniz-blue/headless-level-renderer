@@ -1,6 +1,6 @@
 package lt.tsx.headlessmc.render.server;
 
-import lt.tsx.headlessmc.render.CreateKineticBlocks;
+import lt.tsx.headlessmc.render.create.CreateOnServerViews;
 import lt.tsx.headlessmc.render.LevelViews;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -14,7 +14,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public final class ServerRendering {
     public ServerRendering(IEventBus modBus) {
         modBus.register(neoForgeClientListeners());
-        if (ModList.get().isLoaded("create")) modBus.addListener(ModelEvent.RegisterAdditional.class, CreateKineticBlocks::requestShaftHalfModel);
+        if (ModList.get().isLoaded("create")) modBus.addListener(ModelEvent.RegisterAdditional.class, CreateOnServerViews::requestPartialModels);
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> LevelViews.tickServerViews());
     }
 

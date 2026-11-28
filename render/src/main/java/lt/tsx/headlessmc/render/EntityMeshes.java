@@ -91,6 +91,8 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         Vec3 eye = new Vec3(camera.x(), camera.y(), camera.z());
         DispatcherCamera dispatcherCamera = new DispatcherCamera(level, new ViewCamera(camera), plots, entityRenderers, blockEntityRenderers);
         Frustum frustum = LevelViewRenderer.frustum(camera, options, width, height);
+        // Mods' renderers cull against the level renderer's frustum, which only LevelRenderer.renderLevel sets and noRender skips.
+        if (minecraft.levelRenderer != null) minecraft.levelRenderer.cullingFrustum = frustum;
         ChunkPos centre = new ChunkPos(BlockPos.containing(eye));
         int distance = options.distanceInChunks();
         MeshCollector buffers = new MeshCollector();
