@@ -146,6 +146,7 @@ public final class HeadlessClient implements Executor {
         );
         minecraft.paintingTextures = new PaintingTextureManager(minecraft.textureManager);
         minecraft.mapDecorationTextures = new MapDecorationTextureManager(minecraft.textureManager);
+        CreateClientSetupOnServer.runIfCreateLoaded(minecraft);
         reload(
             resources,
             minecraft.fontManager, new GrassColorReloadListener(), new FoliageColorReloadListener(), minecraft.modelManager, minecraft.entityModels,

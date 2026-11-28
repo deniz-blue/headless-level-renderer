@@ -8,6 +8,8 @@
     "ModelBlockRendererMixin"
   ],
   "server": [
+    "FlywheelPoseStackMixin",
+    "PonderLightDirectionsMixin",
     "GameRendererMixin",
     "LivingEntityRendererMixin",
     "ServerChunkCacheMixin"

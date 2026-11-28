@@ -30,6 +30,8 @@ public final class ClientClassesOnServer implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".FlywheelPoseStackMixin")) return FMLLoader.getLoadingModList().getModFileById("flywheel") != null;
+        if (mixinClassName.endsWith(".PonderLightDirectionsMixin")) return FMLLoader.getLoadingModList().getModFileById("ponder") != null;
         return true;
     }
 

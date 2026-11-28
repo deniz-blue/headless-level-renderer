@@ -14,4 +14,5 @@ dependencies {
     api project(':api')
     compileOnly('dev.ryanhcode.sable:sable-neoforge-1.21.1:2.0.6') { transitive = false }
     compileOnly 'dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:1.6.0'
+    compileOnly fileTree('probe-libs') { include '*.jar' }
 }
