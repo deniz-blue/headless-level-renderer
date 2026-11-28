@@ -1,35 +1,44 @@
 package lt.tsx.headlessmc.render.create;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.Contraption;
 import com.simibubi.create.content.contraptions.ControlledContraptionEntity;
 import com.simibubi.create.content.contraptions.OrientedContraptionEntity;
-import java.util.Map;
+import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld;
 import lt.tsx.headlessmc.render.FaceShading;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.inventory.InventoryMenu;
-import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.model.data.ModelData;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 // Create's ContraptionEntityRenderer draws a contraption's blocks after AbstractContraptionEntity.applyLocalTransforms, which is @OnlyIn(CLIENT) and so stripped from a dedicated server; its subclasses' transforms are redone here from their public getters.
 final class ContraptionRenderer extends EntityRenderer<AbstractContraptionEntity> {
@@ -52,27 +61,34 @@ final class ContraptionRenderer extends EntityRenderer<AbstractContraptionEntity
         Contraption contraption = entity.getContraption();
         if (contraption == null) return;
         FaceShading shading = FaceShading.of(entity.level());
-        Map<BlockPos, StructureBlockInfo> blocks = contraption.getBlocks();
+        VirtualRenderWorld renderLevel = contraption.getOrCreateClientContraptionLazy().getRenderLevel();
+        ModelBlockRenderer blockRenderer = Minecraft.getInstance().getBlockRenderer().getModelRenderer();
+        RandomSource random = RandomSource.create();
+        WorldLight worldLight = WorldLight.of(entity, partialTick);
         pose.pushPose();
         applyLocalTransforms(entity, pose, partialTick);
-        for (StructureBlockInfo block : blocks.values()) {
+        for (StructureBlockInfo block : contraption.getBlocks().values()) {
             BlockState state = block.state();
             if (state.getRenderShape() != RenderShape.MODEL || CreateOnServerViews.leftOutOfSections(state)) continue;
             BlockPos local = block.pos();
+            BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
+            ModelData modelData = model.getModelData(renderLevel, local, state, renderLevel.getModelData(local));
+            long seed = state.getSeed(local);
             pose.pushPose();
             pose.translate(local.getX(), local.getY(), local.getZ());
-            ShadedModels.draw(
-                Minecraft.getInstance().getBlockRenderer().getBlockModel(state), state, pose.last(), buffers, shading,
-                lightAt(entity, local, partialTick), side -> !hiddenBy(blocks.get(local.relative(side)), state, side)
-            );
+            random.setSeed(seed);
+            for (RenderType renderType : model.getRenderTypes(state, random, modelData)) {
+                VertexConsumer consumer = new DiffuseLitVertexConsumer(buffers.getBuffer(renderType), shading, point -> worldLight.at(local, point));
+                blockRenderer.tesselateBlock(renderLevel, model, state, local, pose, consumer, true, random, seed, OverlayTexture.NO_OVERLAY, modelData, renderType);
+            }
             pose.popPose();
         }
-        drawBlockEntities(entity, partialTick, pose, buffers);
+        drawBlockEntities(entity, worldLight, partialTick, pose, buffers);
         pose.popPose();
     }
 
     // Create's BlockEntityRenderHelper skips a block entity whose renderer throws.
-    private static void drawBlockEntities(AbstractContraptionEntity entity, float partialTick, PoseStack pose, MultiBufferSource buffers) {
+    private static void drawBlockEntities(AbstractContraptionEntity entity, WorldLight worldLight, float partialTick, PoseStack pose, MultiBufferSource buffers) {
         BlockEntityRenderDispatcher dispatcher = Minecraft.getInstance().getBlockEntityRenderDispatcher();
         for (BlockEntity blockEntity : entity.getContraption().getOrCreateClientContraptionLazy().renderedBlockEntityView) {
             BlockEntityRenderer<BlockEntity> renderer = dispatcher.getRenderer(blockEntity);
@@ -81,20 +97,30 @@ final class ContraptionRenderer extends EntityRenderer<AbstractContraptionEntity
             pose.pushPose();
             pose.translate(local.getX(), local.getY(), local.getZ());
             try {
-                renderer.render(blockEntity, partialTick, pose, buffers, lightAt(entity, local, partialTick), OverlayTexture.NO_OVERLAY);
+                renderer.render(blockEntity, partialTick, pose, buffers, worldLight.at(local, new Vector3f(0.5F)), OverlayTexture.NO_OVERLAY);
             } catch (RuntimeException ignored) {
             }
             pose.popPose();
         }
     }
 
-    private static int lightAt(AbstractContraptionEntity entity, BlockPos local, float partialTick) {
-        return LevelRenderer.getLightColor(entity.level(), BlockPos.containing(entity.toGlobalVector(Vec3.atCenterOf(local), partialTick)));
-    }
+    // Create's contraption renderer lights each vertex from the world block under it, the vertex first pulled a sixteenth of the way to the block's centre.
+    private record WorldLight(Level level, Vec3 entityOrigin, Matrix4f localToEntity) {
+        static WorldLight of(AbstractContraptionEntity entity, float partialTick) {
+            PoseStack localToEntity = new PoseStack();
+            applyLocalTransforms(entity, localToEntity, partialTick);
+            return new WorldLight(entity.level(), entity.getPosition(partialTick), localToEntity.last().pose());
+        }
 
-    private static boolean hiddenBy(StructureBlockInfo neighbour, BlockState state, Direction side) {
-        if (neighbour == null) return false;
-        return neighbour.state().isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) || state.skipRendering(neighbour.state(), side);
+        int at(BlockPos local, Vector3fc modelPoint) {
+            Vector3f point = localToEntity.transformPosition(
+                local.getX() + (modelPoint.x() - 0.5F) * 15.0F / 16.0F + 0.5F,
+                local.getY() + (modelPoint.y() - 0.5F) * 15.0F / 16.0F + 0.5F,
+                local.getZ() + (modelPoint.z() - 0.5F) * 15.0F / 16.0F + 0.5F,
+                new Vector3f()
+            );
+            return LevelRenderer.getLightColor(level, BlockPos.containing(entityOrigin.x + point.x, entityOrigin.y + point.y, entityOrigin.z + point.z));
+        }
     }
 
     private static void applyLocalTransforms(AbstractContraptionEntity entity, PoseStack pose, float partialTick) {

@@ -15,6 +15,7 @@ repositories {
         filter {
             includeGroup 'com.simibubi.create'
             includeGroup 'net.createmod.ponder'
+            includeGroup 'dev.engine-room.flywheel'
         }
     }
 }
@@ -25,4 +26,5 @@ dependencies {
     compileOnly 'dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:1.6.0'
     compileOnly('com.simibubi.create:create-1.21.1:6.0.10-281:slim') { transitive = false }
     compileOnly('net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1') { transitive = false }
+    compileOnly('dev.engine-room.flywheel:flywheel-neoforge-api-1.21.1:1.0.6') { transitive = false }
 }
