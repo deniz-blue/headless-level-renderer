@@ -2,7 +2,8 @@ package lt.tsx.headlessmc.render.create;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlockEntity;
+import com.simibubi.create.content.contraptions.bearing.IBearingBlockEntity;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import lt.tsx.headlessmc.render.FaceShading;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -11,9 +12,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 // Create's BearingRenderer: the shaft, and the top plate turned with the contraption.
-record BearingRenderer(KineticPartRenderer shaft) implements BlockEntityRenderer<MechanicalBearingBlockEntity> {
+record BearingRenderer<T extends KineticBlockEntity & IBearingBlockEntity>(KineticPartRenderer shaft) implements BlockEntityRenderer<T> {
     @Override
-    public void render(MechanicalBearingBlockEntity bearing, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+    public void render(T bearing, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         shaft.render(bearing, partialTick, pose, buffers, light, overlay);
         if (bearing.getLevel() == null) return;
         BlockState state = bearing.getBlockState();

@@ -1,10 +1,13 @@
 package lt.tsx.headlessmc.render.create;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
+import com.simibubi.create.content.contraptions.bearing.ClockworkBearingBlockEntity;
 import com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlockEntity;
+import com.simibubi.create.content.contraptions.bearing.WindmillBearingBlockEntity;
 import com.simibubi.create.content.contraptions.gantry.GantryCarriageBlockEntity;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.belt.BeltBlockEntity;
+import com.simibubi.create.content.kinetics.crank.HandCrankBlockEntity;
 import com.simibubi.create.content.kinetics.mixer.MechanicalMixerBlockEntity;
 import com.simibubi.create.content.kinetics.press.MechanicalPressBlockEntity;
 import com.simibubi.create.content.processing.burner.BlazeBurnerBlockEntity;
@@ -51,11 +54,19 @@ final class CreateRenderers {
             Map.entry(block("sticky_mechanical_piston"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("gantry_carriage"), KineticPartRenderer.Part.SHAFT),
             Map.entry(block("creative_motor"), KineticPartRenderer.Part.SHAFT_HALF_FACING),
-            Map.entry(block("mechanical_bearing"), KineticPartRenderer.Part.SHAFT_HALF_FACING_AWAY)
+            Map.entry(block("mechanical_bearing"), KineticPartRenderer.Part.SHAFT_HALF_FACING_AWAY),
+            Map.entry(block("windmill_bearing"), KineticPartRenderer.Part.SHAFT_HALF_FACING_AWAY),
+            Map.entry(block("clockwork_bearing"), KineticPartRenderer.Part.SHAFT_HALF_FACING_AWAY),
+            Map.entry(block("rotation_speed_controller"), KineticPartRenderer.Part.SHAFT),
+            Map.entry(block("hand_crank"), KineticPartRenderer.Part.WHOLE_MODEL)
         );
         KineticPartRenderer kinetic = new KineticPartRenderer(kineticParts, block("shaft"));
         kineticParts.keySet().forEach(block -> register(block, KineticBlockEntity.class, kinetic));
-        register(block("mechanical_bearing"), MechanicalBearingBlockEntity.class, new BearingRenderer(kinetic));
+        register(block("mechanical_bearing"), MechanicalBearingBlockEntity.class, new BearingRenderer<>(kinetic));
+        register(block("windmill_bearing"), WindmillBearingBlockEntity.class, new BearingRenderer<>(kinetic));
+        register(block("clockwork_bearing"), ClockworkBearingBlockEntity.class, new BearingRenderer<>(kinetic));
+        register(block("hand_crank"), HandCrankBlockEntity.class, new HandCrankRenderer(kinetic));
+        register(block("mechanical_saw"), KineticBlockEntity.class, new SawRenderer(kinetic));
         register(block("gantry_carriage"), GantryCarriageBlockEntity.class, new GantryCarriageRenderer(kinetic));
         ShaftHalvesRenderer shaftHalves = new ShaftHalvesRenderer();
         List.of("gearbox", "clutch", "gearshift", "sequenced_gearshift").forEach(name -> register(block(name), KineticBlockEntity.class, shaftHalves));

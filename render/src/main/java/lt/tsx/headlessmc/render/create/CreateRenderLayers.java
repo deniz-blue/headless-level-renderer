@@ -41,9 +41,20 @@ final class CreateRenderLayers {
                 Transparency transparency = byModel.computeIfAbsent(model, unused -> transparency(model, state));
                 if (transparency.compareTo(mostTransparent) > 0) mostTransparent = transparency;
             }
-            if (mostTransparent == Transparency.CUT_OUT) ItemBlockRenderTypes.BLOCK_RENDER_TYPES.put(block, ChunkRenderTypeSet.of(RenderType.cutoutMipped()));
-            if (mostTransparent == Transparency.TRANSLUCENT) ItemBlockRenderTypes.BLOCK_RENDER_TYPES.put(block, ChunkRenderTypeSet.of(RenderType.translucent()));
+            if (mostTransparent != Transparency.OPAQUE) ItemBlockRenderTypes.BLOCK_RENDER_TYPES.put(block, renderTypes(mostTransparent));
         }
+    }
+
+    static ChunkRenderTypeSet renderTypesFromTextures(BakedModel model) {
+        return renderTypes(transparency(model, null));
+    }
+
+    private static ChunkRenderTypeSet renderTypes(Transparency transparency) {
+        return switch (transparency) {
+            case OPAQUE -> ChunkRenderTypeSet.of(RenderType.solid());
+            case CUT_OUT -> ChunkRenderTypeSet.of(RenderType.cutoutMipped());
+            case TRANSLUCENT -> ChunkRenderTypeSet.of(RenderType.translucent());
+        };
     }
 
     private static Transparency transparency(BakedModel model, BlockState state) {
