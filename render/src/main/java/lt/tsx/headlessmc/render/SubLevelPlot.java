@@ -37,8 +37,11 @@ record SubLevelPlot(List<LevelChunk> chunks, LevelLightEngine light, Matrix4dc p
         return new Vec3(local.x, local.y, local.z);
     }
 
+    Quaternionf rotation() {
+        return new Quaternionf(plotToWorld.getNormalizedRotation(new Quaterniond()));
+    }
+
     ViewCamera toPlot(ViewCamera world) {
-        Quaternionf worldToPlot = new Quaternionf(plotToWorld.getNormalizedRotation(new Quaterniond()).conjugate());
-        return new ViewCamera(toPlot(world.getPosition()), worldToPlot.mul(world.rotation()));
+        return new ViewCamera(toPlot(world.getPosition()), rotation().conjugate().mul(world.rotation()));
     }
 }

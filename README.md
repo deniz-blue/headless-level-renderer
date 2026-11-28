@@ -24,7 +24,7 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - particles: a client view draws the client's own particles, which Minecraft spawns only near the player; a server view draws none (a particle needs a client level)
   - with Sable installed (optional): sublevels' plot chunks, and the block entities and entities in them, are drawn with their pose (`renderPose` on a client, `logicalPose` on a server); mobs and players riding a sublevel are drawn where Sable carries them
     - name tags on a sublevel face the camera, as vanilla's do
-    - on a client, plot faces are shaded by the way they face in the world, as Sable shades them; on a server, face shading is fixed when a plot section is meshed, so faces of a tilted sublevel are shaded as if it sat flat
+    - plot faces are shaded by the way they face in the world, as Sable shades them; on a server the shade is baked when a plot section is meshed, and the sublevel's sections are meshed again after it turns 2 degrees
   - on a server: Fancy graphics, as a client's default (leaves are see-through)
   - on a server: blocks and entities from mods use the mods' resource packs; mods' block entity renderers and model swaps are client setup that a server never runs, so Create's shafts and cogs stand still and use their plain block models
   - with Create on a client: Flywheel must be off (`backend = "flywheel:off"` in `flywheel-client.toml`, a default in `client/defaultconfigs`); with Flywheel on, Create draws its kinetic blocks only through Flywheel and they are missing from pictures

@@ -13,6 +13,8 @@ import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.core.SectionPos;
 import org.jetbrains.annotations.Nullable;
 
+import org.joml.Quaternionfc;
+
 final class SectionMeshing {
     private static final int THREADS = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
     private static final int MAX_PACKS = THREADS * 2;
@@ -43,8 +45,9 @@ final class SectionMeshing {
     }
 
     static CompletableFuture<SectionCompiler.Results> mesh(
-        SectionCopies copies, SectionPos section, boolean smoothLighting, VertexSorting sorting, SectionBufferBuilderPack pack
+        SectionCopies copies, SectionPos section, boolean smoothLighting, @Nullable Quaternionfc plotRotation, VertexSorting sorting, SectionBufferBuilderPack pack
     ) {
-        return CompletableFuture.supplyAsync(() -> COMPILERS.get().compile(section, new LevelSectionRegion(copies, section, smoothLighting), sorting, pack), WORKERS);
+        LevelSectionRegion region = new LevelSectionRegion(copies, section, smoothLighting, plotRotation);
+        return CompletableFuture.supplyAsync(() -> COMPILERS.get().compile(section, region, sorting, pack), WORKERS);
     }
 }

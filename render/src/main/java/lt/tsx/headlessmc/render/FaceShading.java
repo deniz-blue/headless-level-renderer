@@ -4,6 +4,7 @@ import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.client.model.lighting.QuadLighter;
+import org.joml.Vector3fc;
 
 record FaceShading(boolean constantAmbientLight) {
     static FaceShading of(Level level) {
@@ -18,6 +19,21 @@ record FaceShading(boolean constantAmbientLight) {
             case NORTH, SOUTH -> 0.8F;
             case WEST, EAST -> 0.6F;
         };
+    }
+
+    // Veil's block_brightness, which Sable's client shader applies to sub-level faces by the way they face in the world.
+    float shadeFacingWorld(Vector3fc normal) {
+        return cube(-normal.y()) * shade(Direction.DOWN, true) + cube(normal.y()) * shade(Direction.UP, true)
+            + square(-normal.z()) * shade(Direction.NORTH, true) + square(normal.z()) * shade(Direction.SOUTH, true)
+            + square(-normal.x()) * shade(Direction.WEST, true) + square(normal.x()) * shade(Direction.EAST, true);
+    }
+
+    private static float square(float value) {
+        return value > 0.0F ? value * value : 0.0F;
+    }
+
+    private static float cube(float value) {
+        return value > 0.0F ? value * value * value : 0.0F;
     }
 
     float shade(float normalX, float normalY, float normalZ, boolean shade) {

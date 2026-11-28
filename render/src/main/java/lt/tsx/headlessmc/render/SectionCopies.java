@@ -26,6 +26,7 @@ import net.minecraft.world.level.lighting.LayerLightEventListener;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3fc;
 
 public final class SectionCopies implements BlockAndTintGetter, BiomeManager.NoiseBiomeSource {
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
@@ -139,6 +140,10 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
 
     float shade(Direction direction, boolean shade) {
         return shading.shade(direction, shade);
+    }
+
+    float shadeFacingWorld(Vector3fc normal) {
+        return shading.shadeFacingWorld(normal);
     }
 
     float shade(float normalX, float normalY, float normalZ, boolean shade) {

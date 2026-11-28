@@ -2,6 +2,9 @@ package lt.tsx.headlessmc.render;
 
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import org.joml.Quaternionf;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.lang.management.ManagementFactory;
@@ -46,6 +49,7 @@ public final class LevelView implements AutoCloseable {
     private static final long COPY_BUDGET_NANOS_PER_TICK = 3_000_000;
     private static final long UPLOAD_BUDGET_NANOS_PER_TASK = 3_000_000;
     private static final int QUEUED_SECTIONS = 64;
+    private static final float RESHADE_AFTER_TURN_COS = (float) Math.cos(Math.toRadians(2.0) / 2.0);
     private static final TicketType<Integer> CHUNK_TICKET = TicketType.create("headlessmc_view", Integer::compareTo);
     private static final AtomicInteger NEXT_TICKET = new AtomicInteger();
     private static final AtomicLong NEXT_MESH_VERSION = new AtomicLong();
@@ -79,6 +83,7 @@ public final class LevelView implements AutoCloseable {
     private final LongSet copiedColumns = new LongOpenHashSet();
     private final LongSet meshedColumns = new LongOpenHashSet();
     private final LongSet meshPending = new LongOpenHashSet();
+    private final Long2ObjectMap<Quaternionf> rotationShadedFor = new Long2ObjectOpenHashMap<>();
     private @Nullable ChunkPos ticketCentre;
     private boolean onlyFrameRequested;
 
@@ -290,13 +295,31 @@ public final class LevelView implements AutoCloseable {
             inRange.add(plot);
             for (LevelChunk chunk : plot.chunks()) if (copiedColumns.add(chunk.getPos().toLong())) copies.copyColumn(plot.light(), chunk);
         }
+        if (bakesPlotShade()) for (SubLevelPlot plot : inRange) reshadeIfTurned(plot);
         SubLevelPlots current = SubLevelPlots.of(inRange);
         for (long column : plots.columns()) if (current.at(column) == null) forgetColumn(column);
         plots = current;
         for (long column : current.columns()) if (meshedColumns.add(column)) markColumnForMeshing(ChunkPos.getX(column), ChunkPos.getZ(column));
     }
 
+    private void reshadeIfTurned(SubLevelPlot plot) {
+        Quaternionf rotation = plot.rotation();
+        for (LevelChunk chunk : plot.chunks()) {
+            long column = chunk.getPos().toLong();
+            Quaternionf shadedFor = rotationShadedFor.get(column);
+            if (shadedFor != null && Math.abs(shadedFor.dot(rotation)) >= RESHADE_AFTER_TURN_COS) continue;
+            rotationShadedFor.put(column, rotation);
+            if (shadedFor != null) markColumnForMeshing(chunk.getPos().x, chunk.getPos().z);
+        }
+    }
+
+    // On a client, Sable's mixins mesh plot faces unshaded and its shader shades them by the way they face in the world.
+    private boolean bakesPlotShade() {
+        return !level.isClientSide();
+    }
+
     private void forgetColumn(long column) {
+        rotationShadedFor.remove(column);
         copies.forgetColumn(ChunkPos.getX(column), ChunkPos.getZ(column));
         copiedColumns.remove(column);
         meshedColumns.remove(column);
@@ -362,7 +385,8 @@ public final class LevelView implements AutoCloseable {
 
     private void startMeshing(SectionPos pos, Camera camera, SectionBufferBuilderPack pack) {
         long version = NEXT_MESH_VERSION.incrementAndGet();
-        SectionMeshing.mesh(copies, pos, options.smoothLighting(), LevelViewRenderer.sortingFrom(plots.eyeFor(pos, new Vec3(camera.x(), camera.y(), camera.z())), pos), pack).whenComplete((results, failure) -> {
+        SubLevelPlot plot = plots.at(pos);
+        SectionMeshing.mesh(copies, pos, options.smoothLighting(), plot == null || !bakesPlotShade() ? null : plot.rotation(), LevelViewRenderer.sortingFrom(plots.eyeFor(pos, new Vec3(camera.x(), camera.y(), camera.z())), pos), pack).whenComplete((results, failure) -> {
             if (failure != null) {
                 LOGGER.error("Meshing section {} failed", pos, failure);
                 pack.discardAll();
