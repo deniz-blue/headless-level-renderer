@@ -450,7 +450,7 @@ public final class LevelView implements AutoCloseable {
         renderer.forgetSectionsOutside(SectionPos.of(BlockPos.containing(camera.x(), camera.y(), camera.z())), options.distanceInChunks(), plots);
         EntityMeshes entities = tessellatedEntities.getAndSet(null);
         if (entities != null) renderer.uploadEntities(entities);
-        renderer.draw(camera, lighting, sky, plots, frames);
+        renderer.draw(camera, lighting, sky, plots, level.isClientSide() ? Minecraft.getInstance().particleEngine : null, frames);
         counters.frameDrawn(System.nanoTime() - start);
         return true;
     }

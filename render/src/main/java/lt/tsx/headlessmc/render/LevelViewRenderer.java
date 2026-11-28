@@ -33,6 +33,9 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.client.particle.ParticleRenderType;
+import java.util.function.Predicate;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -154,7 +157,7 @@ final class LevelViewRenderer implements AutoCloseable {
         entitiesTessellatedFrom = meshes.camera();
     }
 
-    void draw(Camera camera, LevelLighting lighting, LevelSky sky, SubLevelPlots plots, Consumer<Image> receiver) {
+    void draw(Camera camera, LevelLighting lighting, LevelSky sky, SubLevelPlots plots, @Nullable ParticleEngine particles, Consumer<Image> receiver) {
         RenderSystem.assertOnRenderThread();
         writeLightmap(lighting);
         Matrix4f projection = projection(options, target.width, target.height);
@@ -178,10 +181,14 @@ final class LevelViewRenderer implements AutoCloseable {
         RenderSystem.enableCull();
         Comparator<UploadedSection> nearestFirst = Comparator.comparingDouble(section -> section.pos().center().distToCenterSqr(eye));
         for (RenderType layer : RenderType.chunkBufferLayers()) {
-            if (layer == RenderType.translucent()) drawEntities(lighting, eye, modelView, projection);
+            if (layer == RenderType.translucent()) {
+                drawEntities(lighting, eye, modelView, projection);
+                drawParticles(particles, camera, frustum, modelView, type -> !type.isTranslucent());
+            }
             visible.sort(layer == RenderType.translucent() ? nearestFirst.reversed() : nearestFirst);
             drawLayer(layer, visible, eye, modelView, projection, plots);
         }
+        drawParticles(particles, camera, frustum, modelView, ParticleRenderType::isTranslucent);
         readback.startReading(target, receiver);
         target.unbindWrite();
         FogRenderer.setupNoFog();
@@ -239,6 +246,24 @@ final class LevelViewRenderer implements AutoCloseable {
             type.clearRenderState();
         });
         VertexBuffer.unbind();
+    }
+
+    private static void drawParticles(
+        @Nullable ParticleEngine particles, Camera camera, Frustum frustum, Matrix4f modelView, Predicate<ParticleRenderType> types
+    ) {
+        if (particles == null) return;
+        Matrix4fStack view = RenderSystem.getModelViewStack();
+        view.pushMatrix();
+        view.set(modelView);
+        RenderSystem.applyModelViewMatrix();
+        try {
+            Minecraft minecraft = Minecraft.getInstance();
+            float partialTick = minecraft.getTimer().getGameTimeDeltaPartialTick(true);
+            particles.render(minecraft.gameRenderer.lightTexture(), new ViewCamera(camera), partialTick, frustum, types);
+        } finally {
+            view.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+        }
     }
 
     private void drawSky(LevelSky sky, Matrix4f modelView) {
