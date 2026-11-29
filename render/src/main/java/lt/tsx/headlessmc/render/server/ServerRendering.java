@@ -1,12 +1,11 @@
 package lt.tsx.headlessmc.render.server;
 
-import lt.tsx.headlessmc.render.create.CreateOnServerViews;
+import lt.tsx.headlessmc.render.create.CreateClientOnServer;
 import lt.tsx.headlessmc.render.LevelViews;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -14,7 +13,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public final class ServerRendering {
     public ServerRendering(IEventBus modBus) {
         modBus.register(neoForgeClientListeners());
-        if (ModList.get().isLoaded("create")) modBus.addListener(ModelEvent.RegisterAdditional.class, CreateOnServerViews::requestPartialModels);
+        if (ModList.get().isLoaded("create")) CreateClientOnServer.listen(modBus);
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> LevelViews.tickServerViews());
     }
 

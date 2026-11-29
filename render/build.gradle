@@ -20,11 +20,23 @@ repositories {
     }
 }
 
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven { url = 'https://maven.ithundxr.dev/snapshots' }
+        }
+        filter {
+            includeGroup 'com.tterrag.registrate'
+        }
+    }
+}
+
 dependencies {
     api project(':api')
     compileOnly('dev.ryanhcode.sable:sable-neoforge-1.21.1:2.0.6') { transitive = false }
     compileOnly 'dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:1.6.0'
     compileOnly('com.simibubi.create:create-1.21.1:6.0.10-281:slim') { transitive = false }
     compileOnly('net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1') { transitive = false }
-    compileOnly('dev.engine-room.flywheel:flywheel-neoforge-api-1.21.1:1.0.6') { transitive = false }
+    compileOnly('dev.engine-room.flywheel:flywheel-neoforge-1.21.1:1.0.6') { transitive = false }
+    compileOnly('com.tterrag.registrate:Registrate:MC1.21-1.3.0+67') { transitive = false }
 }

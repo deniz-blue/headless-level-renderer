@@ -33,6 +33,7 @@ import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
@@ -53,6 +54,8 @@ public final class LevelView implements AutoCloseable {
     private static final TicketType<Integer> CHUNK_TICKET = TicketType.create("headlessmc_view", Integer::compareTo);
     private static final AtomicInteger NEXT_TICKET = new AtomicInteger();
     private static final AtomicLong NEXT_MESH_VERSION = new AtomicLong();
+    private static volatile long lastServerTickEndNanos;
+    private static volatile float serverEntitiesPartialTick = 1.0F;
     private static final ScheduledExecutorService FRAME_CLOCK = Executors.newSingleThreadScheduledExecutor(
         Thread.ofPlatform().name("Level view frame clock").daemon().factory()
     );
@@ -70,6 +73,7 @@ public final class LevelView implements AutoCloseable {
     private final AtomicInteger sectionsMeshing = new AtomicInteger();
     private final AtomicBoolean framePending = new AtomicBoolean();
     private final AtomicBoolean uploadScheduled = new AtomicBoolean();
+    private final AtomicBoolean serverEntitiesRequested = new AtomicBoolean();
     private final AtomicReference<EntityMeshes> tessellatedEntities = new AtomicReference<>();
     private final ServerViewParticles serverParticles = new ServerViewParticles();
     private volatile SubLevelPlots plots = SubLevelPlots.NONE;
@@ -195,8 +199,8 @@ public final class LevelView implements AutoCloseable {
         boolean drawOnlyFrameNow = onlyFrame != null && !onlyFrameRequested && everyColumnCopied && meshPending.isEmpty() && meshQueue.isEmpty() && sectionsMeshing.get() == 0;
         if (!level.isClientSide() && (stream != null || drawOnlyFrameNow)) {
             serverParticles.tick(level, camera, options.distanceInChunks());
-            offerEntities(EntityMeshes.tessellate(level, camera, width, height, options, 1.0F, plots));
         }
+        if (drawOnlyFrameNow && !level.isClientSide()) tessellateServerEntities(1.0F);
         if (drawOnlyFrameNow) {
             onlyFrameRequested = true;
             renderThread.execute(this::drawOnlyFrame);
@@ -415,10 +419,41 @@ public final class LevelView implements AutoCloseable {
         scheduleUpload();
     }
 
+    public static float serverEntitiesPartialTick() {
+        return serverEntitiesPartialTick;
+    }
+
+    static void serverTicked() {
+        lastServerTickEndNanos = System.nanoTime();
+    }
+
+    private void tessellateServerEntities(float partialTick) {
+        serverEntitiesPartialTick = partialTick;
+        offerEntities(EntityMeshes.tessellate(level, camera, width, height, options, partialTick, plots));
+    }
+
+    private void tessellateServerEntitiesForFrame(MinecraftServer server) {
+        long start = System.nanoTime();
+        long startCpu = THREADS.getCurrentThreadCpuTime();
+        try {
+            if (closed || !LevelViews.serverRenderThreadStarted()) return;
+            tessellateServerEntities(Math.min(1.0F, (start - lastServerTickEndNanos) / (float) server.tickRateManager().nanosecondsPerTick()));
+        } catch (RuntimeException e) {
+            LOGGER.error("A level view failed on the game thread", e);
+            fail(e);
+        } finally {
+            serverEntitiesRequested.set(false);
+            counters.gameThreadWorkedBetweenTicks(System.nanoTime() - start, THREADS.getCurrentThreadCpuTime() - startCpu);
+        }
+    }
+
     private void requestFrame(Consumer<Image> frames) {
         if (!framePending.compareAndSet(false, true)) {
             counters.frameDropped();
             return;
+        }
+        if (level instanceof ServerLevel server && serverEntitiesRequested.compareAndSet(false, true)) {
+            server.getServer().execute(() -> tessellateServerEntitiesForFrame(server.getServer()));
         }
         renderThread.execute(() -> {
             try {

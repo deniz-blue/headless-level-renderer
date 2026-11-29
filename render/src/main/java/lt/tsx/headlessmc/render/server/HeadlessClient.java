@@ -1,9 +1,9 @@
 package lt.tsx.headlessmc.render.server;
 
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.logging.LogUtils;
-import lt.tsx.headlessmc.render.create.CreateOnServerViews;
 import lt.tsx.headlessmc.render.SurfacelessGlContext;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -16,6 +16,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.Util;
+import net.minecraft.client.CommandHistory;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.color.block.BlockColors;
@@ -48,7 +49,6 @@ import net.neoforged.neoforge.resource.ResourcePackLoader;
 import net.minecraft.util.Unit;
 import net.neoforged.fml.config.ConfigTracker;
 import net.neoforged.fml.config.ModConfig;
-import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
 import net.minecraft.client.resources.FoliageColorReloadListener;
 import net.minecraft.client.resources.GrassColorReloadListener;
@@ -124,6 +124,7 @@ public final class HeadlessClient implements Executor {
         Minecraft minecraft = allocateWithoutConstructor(Minecraft.class);
         Minecraft.instance = minecraft;
         minecraft.options = new Options(minecraft, gameDirectory.toFile());
+        minecraft.commandHistory = new CommandHistory(gameDirectory);
         minecraft.userPropertiesFuture = CompletableFuture.completedFuture(UserApiService.OFFLINE_PROPERTIES);
         ItemBlockRenderTypes.setFancy(Minecraft.useFancyGraphics());
         PackRepository packs = new PackRepository(
@@ -147,7 +148,6 @@ public final class HeadlessClient implements Executor {
         minecraft.blockEntityRenderDispatcher = new BlockEntityRenderDispatcher(
             minecraft.font, minecraft.entityModels, minecraft::getBlockRenderer, minecraft::getItemRenderer, minecraft::getEntityRenderDispatcher
         );
-        if (ModList.get().isLoaded("create")) CreateOnServerViews.registerRenderers();
         BlockEntityWithoutLevelRenderer itemBlockEntities = new BlockEntityWithoutLevelRenderer(minecraft.blockEntityRenderDispatcher, minecraft.entityModels);
         minecraft.itemRenderer = new ItemRenderer(minecraft, minecraft.textureManager, minecraft.modelManager, minecraft.itemColors, itemBlockEntities);
         minecraft.blockRenderer = new BlockRenderDispatcher(minecraft.modelManager.getBlockModelShaper(), itemBlockEntities, blockColors);
@@ -164,9 +164,9 @@ public final class HeadlessClient implements Executor {
             minecraft.paintingTextures, minecraft.mapDecorationTextures, particleEngine
         );
         minecraft.particleEngine = particleEngine;
-        if (ModList.get().isLoaded("create")) CreateOnServerViews.assignRenderLayers();
         minecraft.gameRenderer = new GameRenderer(minecraft, null, resources, null);
         minecraft.gameRenderer.reloadShaders(resources);
+        Lighting.setupLevel();
     }
 
     private void reload(ResourceManager resources, PreparableReloadListener... listeners) {

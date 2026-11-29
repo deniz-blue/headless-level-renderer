@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.createmod.ponder.mixin",
+  "plugin": "lt.tsx.headlessmc.render.server.ClientClassesOnServer",
+  "compatibilityLevel": "JAVA_17",
+  "server": [
+    "client.accessor.ParticleEngineAccessor",
+    "client.accessor.RenderSystemAccessor"
+  ]
+}

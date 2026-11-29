@@ -47,10 +47,15 @@ public final class LevelViews {
     }
 
     public static void tickServerViews() {
+        LevelView.serverTicked();
         if (serverRenderThread == null) return;
         serverRenderThread.startFailure().ifPresent(failure -> OPEN.forEach(view -> view.fail(failure)));
         if (!serverRenderThread.isStarted()) return;
         for (LevelView view : OPEN) if (view.level instanceof ServerLevel) tick(view);
+    }
+
+    static boolean serverRenderThreadStarted() {
+        return serverRenderThread != null && serverRenderThread.isStarted();
     }
 
     public static void tickClientViews() {

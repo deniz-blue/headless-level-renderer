@@ -28,3 +28,15 @@ file = "META-INF/headlessmc-server.cfg"
 
 [[mixins]]
 config = "headlessmc-render.mixins.json"
+
+[[mixins]]
+config = "headlessmc-create.mixins.json"
+requiredMods = ["create"]
+
+[[mixins]]
+config = "headlessmc-ponder.mixins.json"
+requiredMods = ["create"]
+
+[[mixins]]
+config = "headlessmc-flywheel.mixins.json"
+requiredMods = ["create"]

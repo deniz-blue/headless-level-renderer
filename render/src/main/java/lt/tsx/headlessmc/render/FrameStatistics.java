@@ -21,6 +21,8 @@ public record FrameStatistics(
         private long tickNanosMax;
         private long tickCpuNanos;
         private long tickCpuNanosMax;
+        private long nanosSinceTick;
+        private long cpuNanosSinceTick;
 
         synchronized void frameDrawn(long nanos) {
             framesDrawn++;
@@ -34,10 +36,18 @@ public record FrameStatistics(
 
         synchronized void gameTicked(long nanos, long cpuNanos) {
             gameTicks++;
+            nanos += nanosSinceTick;
+            cpuNanos += cpuNanosSinceTick;
+            nanosSinceTick = cpuNanosSinceTick = 0;
             tickNanos += nanos;
             tickNanosMax = Math.max(tickNanosMax, nanos);
             tickCpuNanos += cpuNanos;
             tickCpuNanosMax = Math.max(tickCpuNanosMax, cpuNanos);
+        }
+
+        synchronized void gameThreadWorkedBetweenTicks(long nanos, long cpuNanos) {
+            nanosSinceTick += nanos;
+            cpuNanosSinceTick += cpuNanos;
         }
 
         synchronized long totalTickNanos() {
