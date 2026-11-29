@@ -48,8 +48,9 @@ import org.joml.Vector3f;
 import org.joml.Matrix4fStack;
 import org.joml.Quaternionf;
 
-final class LevelViewRenderer implements AutoCloseable {
+public final class LevelViewRenderer implements AutoCloseable {
     private static final float NEAR_PLANE = 0.05F;
+    private static @Nullable TextureTarget drawingInto;
     private static final String SHADE_BY_WORLD_DIRECTION = "SableEnableNormalLighting";
     private static final double RESORT_AFTER_BLOCKS = 1.0;
     private static final int RESORTED_SECTIONS = 15;
@@ -156,8 +157,25 @@ final class LevelViewRenderer implements AutoCloseable {
         entitiesTessellatedFrom = meshes.camera();
     }
 
+    public static int screenWidth(@Nullable Window window) {
+        return drawingInto != null ? drawingInto.width : window.getWidth();
+    }
+
+    public static int screenHeight(@Nullable Window window) {
+        return drawingInto != null ? drawingInto.height : window.getHeight();
+    }
+
     void draw(Camera camera, LevelLighting lighting, LevelSky sky, SubLevelPlots plots, ViewParticles particles, Consumer<Image> receiver) {
         RenderSystem.assertOnRenderThread();
+        drawingInto = target;
+        try {
+            drawInto(camera, lighting, sky, plots, particles, receiver);
+        } finally {
+            drawingInto = null;
+        }
+    }
+
+    private void drawInto(Camera camera, LevelLighting lighting, LevelSky sky, SubLevelPlots plots, ViewParticles particles, Consumer<Image> receiver) {
         writeLightmap(lighting);
         Matrix4f projection = projection(options, target.width, target.height);
         Matrix4f modelView = modelView(camera);
@@ -233,15 +251,12 @@ final class LevelViewRenderer implements AutoCloseable {
         Matrix4f fromTessellationCamera = new Matrix4f(modelView).translate(
             (float) (entitiesTessellatedFrom.x - eye.x), (float) (entitiesTessellatedFrom.y - eye.y), (float) (entitiesTessellatedFrom.z - eye.z)
         );
-        Window window = Minecraft.getInstance().getWindow();
         entityBuffers.forEach((type, buffer) -> {
             type.setupRenderState();
             ShaderInstance shader = RenderSystem.getShader();
-            if (window != null || shader.SCREEN_SIZE == null) {
-                useUnchangedLightmap(shader);
-                buffer.bind();
-                buffer.drawWithShader(fromTessellationCamera, projection, shader);
-            }
+            useUnchangedLightmap(shader);
+            buffer.bind();
+            buffer.drawWithShader(fromTessellationCamera, projection, shader);
             type.clearRenderState();
         });
         VertexBuffer.unbind();

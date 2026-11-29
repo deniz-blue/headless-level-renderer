@@ -5,7 +5,9 @@
   "plugin": "lt.tsx.headlessmc.render.server.ClientClassesOnServer",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "ModelBlockRendererMixin"
+    "LineStateShardMixin",
+    "ModelBlockRendererMixin",
+    "ShaderInstanceMixin"
   ],
   "server": [
     "GameRendererMixin",

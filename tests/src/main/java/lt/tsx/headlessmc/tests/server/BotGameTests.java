@@ -16,6 +16,10 @@ import lt.tsx.headlessmc.server.bot.Bots;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -74,6 +78,25 @@ public final class BotGameTests {
                 helper.assertTrue(chat.get().isCompletedExceptionally(), "chat after removal did not fail");
                 helper.assertTrue(Bots.find("gt_removed").isEmpty(), "removed bot is still listed");
             })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = "bot_arena", timeoutTicks = 1200)
+    public static void levelPictureShowsFishingLine(GameTestHelper helper) {
+        CompletableFuture<BotSession> spawned = GameTestBots.spawnOnFloor(helper, "gt_fishing", 1.5, 1.5);
+        Vec3 eye = GameTestBots.onFloor(helper, 1.5, 6.5).add(0, 1.6, 0);
+        Picture picture = new Picture(Optional.of(new Camera(eye.x, eye.y, eye.z, 180.0F, 10.0F)), 64, 36, Optional.empty());
+        AtomicReference<CompletableFuture<Image>> image = new AtomicReference<>();
+        helper.startSequence()
+            .thenWaitUntil(() -> GameTestBots.assertSpawned(helper, spawned))
+            .thenExecute(() -> {
+                ServerPlayer player = spawned.join().player();
+                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FISHING_ROD));
+                helper.getLevel().addFreshEntity(new FishingHook(player, helper.getLevel(), 0, 0));
+                image.set(CompletableFuture.supplyAsync(() -> ServerSessions.level(helper.getLevel()).read(picture),
+                    runnable -> Thread.ofPlatform().name("Fishing line picture").daemon().start(runnable)));
+            })
+            .thenWaitUntil(() -> GameTestBots.assertFinished(helper, image.get(), "picture with a fishing line"))
             .thenSucceed();
     }
 

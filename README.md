@@ -31,7 +31,8 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - on a server: blocks and entities from mods use the mods' resource packs; mods' block entity renderers and model swaps are client setup that a server never runs
   - with Create on a server: Create's own client renderers draw its blocks, block entities, belts, items on belts and depots, and contraptions, as on a client with Flywheel off; Create's client setup and Registrate's client registrations run on the server for Create only
   - with Create on a client: Flywheel must be off (`backend = "flywheel:off"` in `flywheel-client.toml`, a default in `client/defaultconfigs`); with Flywheel on, Create draws its kinetic blocks only through Flywheel and they are missing from pictures
-  - on a server: no players; state that only a client animates stays at rest (chest and shulker lids, enchanting table books, `AnimationState` mobs such as wardens, frogs and camels); no fishing lines
+  - on a server: no players; state that only a client animates stays at rest (chest and shulker lids, enchanting table books, `AnimationState` mobs such as wardens, frogs and camels)
+  - lines (fishing lines) are as wide as on a window the size of the view
   - on a server: a stream draws entities and block entities on the game thread between ticks, once per frame, placed by the time since the last tick; a picture draws them as they stand after the tick
   - heights, biome colours (no blending between biomes), light, sky and fog come from the level as vanilla computes them; no sun, moon, stars or clouds
   - on a server level: the chunks it needs are loaded through the level's chunk source, generated if they never were, before the copy
