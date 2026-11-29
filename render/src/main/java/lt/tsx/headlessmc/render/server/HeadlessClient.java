@@ -1,6 +1,5 @@
 package lt.tsx.headlessmc.render.server;
 
-import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.logging.LogUtils;
@@ -166,7 +165,6 @@ public final class HeadlessClient implements Executor {
         minecraft.particleEngine = particleEngine;
         minecraft.gameRenderer = new GameRenderer(minecraft, null, resources, null);
         minecraft.gameRenderer.reloadShaders(resources);
-        Lighting.setupLevel();
     }
 
     private void reload(ResourceManager resources, PreparableReloadListener... listeners) {

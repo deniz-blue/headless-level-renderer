@@ -11,7 +11,6 @@ public record FaceShading(boolean constantAmbientLight) {
     private static final Vector3fc DIFFUSE_LIGHT_0 = new Vector3f(0.2F, 1.0F, -0.7F).normalize();
     private static final Vector3fc DIFFUSE_LIGHT_1 = new Vector3f(-0.2F, 1.0F, 0.7F).normalize();
     private static final Vector3fc NETHER_DIFFUSE_LIGHT_1 = new Vector3f(-0.2F, -1.0F, 0.7F).normalize();
-    private static final Vector3fc UP = new Vector3f(0.0F, 1.0F, 0.0F);
 
     public static FaceShading of(Level level) {
         return new FaceShading(DimensionSpecialEffects.forType(level.dimensionType()).constantAmbientLight());
@@ -47,10 +46,8 @@ public record FaceShading(boolean constantAmbientLight) {
         return QuadLighter.calculateShade(normalX, normalY, normalZ, constantAmbientLight);
     }
 
-    // Lighting.setupLevel and setupNetherLevel's light directions; catnip's ShadeSeparatingSuperByteBuffer shades Create's block entity models and contraptions by them instead of the block face shade, and lights unshaded quads as if they faced up.
-    public float diffuseLight(Vector3fc normal, boolean shade) {
-        Vector3fc lit = shade ? normal : UP;
-        Vector3fc secondLight = constantAmbientLight ? NETHER_DIFFUSE_LIGHT_1 : DIFFUSE_LIGHT_1;
-        return Math.min(1.0F, (Math.max(0.0F, DIFFUSE_LIGHT_0.dot(lit)) + Math.max(0.0F, secondLight.dot(lit))) * 0.6F + 0.4F);
+    // Lighting.setupLevel and setupNetherLevel's light directions.
+    public Vector3f[] lightDirections() {
+        return new Vector3f[] {new Vector3f(DIFFUSE_LIGHT_0), new Vector3f(constantAmbientLight ? NETHER_DIFFUSE_LIGHT_1 : DIFFUSE_LIGHT_1)};
     }
 }

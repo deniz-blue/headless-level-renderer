@@ -3,6 +3,7 @@ package lt.tsx.headlessmc.tests.server;
 import lt.tsx.headlessmc.server.HeadlessMcServer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 
@@ -15,5 +16,6 @@ public final class ServerGameTests {
     public static void register(RegisterGameTestsEvent event) {
         event.register(BotGameTests.class);
         event.register(ContractGameTests.class);
+        if (ModList.get().isLoaded("create")) event.register(CreateGameTests.class);
     }
 }

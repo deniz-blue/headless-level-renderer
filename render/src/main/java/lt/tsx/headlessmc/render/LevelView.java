@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.lang.management.ManagementFactory;
@@ -56,6 +57,7 @@ public final class LevelView implements AutoCloseable {
     private static final AtomicLong NEXT_MESH_VERSION = new AtomicLong();
     private static volatile long lastServerTickEndNanos;
     private static volatile float serverEntitiesPartialTick = 1.0F;
+    private static volatile Vector3f[] serverEntitiesLightDirections = new FaceShading(false).lightDirections();
     private static final ScheduledExecutorService FRAME_CLOCK = Executors.newSingleThreadScheduledExecutor(
         Thread.ofPlatform().name("Level view frame clock").daemon().factory()
     );
@@ -427,8 +429,13 @@ public final class LevelView implements AutoCloseable {
         lastServerTickEndNanos = System.nanoTime();
     }
 
+    public static Vector3f[] serverEntitiesLightDirections() {
+        return serverEntitiesLightDirections;
+    }
+
     private void tessellateServerEntities(float partialTick) {
         serverEntitiesPartialTick = partialTick;
+        serverEntitiesLightDirections = FaceShading.of(level).lightDirections();
         offerEntities(EntityMeshes.tessellate(level, camera, width, height, options, partialTick, plots));
     }
 
