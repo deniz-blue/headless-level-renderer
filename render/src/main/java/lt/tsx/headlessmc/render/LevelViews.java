@@ -122,7 +122,7 @@ public final class LevelViews {
     }
 
     private static synchronized HeadlessClient serverRenderThread(ServerLevel level) {
-        if (serverRenderThread == null) serverRenderThread = HeadlessClient.start(level.getServer().getServerDirectory());
+        if (serverRenderThread == null) serverRenderThread = HeadlessClient.start(level.getServer().getServerDirectory(), level.getServer().getSessionService());
         return serverRenderThread;
     }
 }

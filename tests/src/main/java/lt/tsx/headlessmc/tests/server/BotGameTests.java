@@ -1,8 +1,10 @@
 package lt.tsx.headlessmc.tests.server;
 
 import com.google.gson.JsonObject;
+import com.mojang.authlib.GameProfile;
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import lt.tsx.headlessmc.api.Image;
@@ -26,6 +28,9 @@ import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
+import net.minecraft.world.item.component.ResolvableProfile;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.SkullBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -125,6 +130,28 @@ public final class BotGameTests {
             .thenWaitUntil(() -> GameTestBots.assertFinished(helper, withFrame.get(), "picture with the frame"))
             .thenExecute(() -> helper.assertFalse(
                 Arrays.equals(withoutFrame.get().join().rgba(), withFrame.get().join().rgba()), "the item frame holding a map is not drawn"
+            ))
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = "bot_arena", timeoutTicks = 1200)
+    public static void levelPictureShowsPlayerHeadWithProfile(GameTestHelper helper) {
+        BlockPos headPos = helper.absolutePos(new BlockPos(5, GameTestBots.FLOOR_LAYER + 1, 2));
+        Picture picture = new Picture(Optional.of(new Camera(headPos.getX() + 0.5, headPos.getY() + 1.5, headPos.getZ() - 1.0, 0.0F, 45.0F)), 64, 36, Optional.empty());
+        ServerLevel level = helper.getLevel();
+        AtomicReference<CompletableFuture<Image>> withoutHead = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Image>> withHead = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> withoutHead.set(pictureOf(level, picture)))
+            .thenWaitUntil(() -> GameTestBots.assertFinished(helper, withoutHead.get(), "picture without the head"))
+            .thenExecute(() -> {
+                level.setBlockAndUpdate(headPos, Blocks.PLAYER_HEAD.defaultBlockState());
+                ((SkullBlockEntity) level.getBlockEntity(headPos)).setOwner(new ResolvableProfile(new GameProfile(UUID.nameUUIDFromBytes(new byte[] {7}), "headlessmc")));
+                withHead.set(pictureOf(level, picture));
+            })
+            .thenWaitUntil(() -> GameTestBots.assertFinished(helper, withHead.get(), "picture with the head"))
+            .thenExecute(() -> helper.assertFalse(
+                Arrays.equals(withoutHead.get().join().rgba(), withHead.get().join().rgba()), "the player head with a profile is not drawn"
             ))
             .thenSucceed();
     }

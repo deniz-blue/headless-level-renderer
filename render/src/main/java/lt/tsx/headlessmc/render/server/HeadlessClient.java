@@ -2,6 +2,7 @@ package lt.tsx.headlessmc.render.server;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.authlib.minecraft.MinecraftSessionService;
 import com.mojang.logging.LogUtils;
 import lt.tsx.headlessmc.render.SurfacelessGlContext;
 import java.io.IOException;
@@ -17,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 import net.minecraft.Util;
 import net.minecraft.client.CommandHistory;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.SkinManager;
 import net.minecraft.client.Options;
 import net.minecraft.client.color.block.BlockColors;
 import com.mojang.authlib.minecraft.UserApiService;
@@ -66,9 +68,9 @@ public final class HeadlessClient implements Executor {
     private HeadlessClient() {
     }
 
-    public static HeadlessClient start(Path gameDirectory) {
+    public static HeadlessClient start(Path gameDirectory, MinecraftSessionService sessionService) {
         HeadlessClient client = new HeadlessClient();
-        Thread thread = new Thread(() -> client.run(gameDirectory), "Headless client render thread");
+        Thread thread = new Thread(() -> client.run(gameDirectory, sessionService), "Headless client render thread");
         thread.setDaemon(true);
         thread.start();
         return client;
@@ -93,13 +95,13 @@ public final class HeadlessClient implements Executor {
         }));
     }
 
-    private void run(Path gameDirectory) {
+    private void run(Path gameDirectory, MinecraftSessionService sessionService) {
         try {
             long start = System.nanoTime();
             SurfacelessGlContext.makeCurrentOnThisThread();
             RenderSystem.initRenderThread();
             Tesselator.init();
-            loadRenderingResources(gameDirectory);
+            loadRenderingResources(gameDirectory, sessionService);
             LOGGER.info("Headless client started on {} in {} ms", GL11.glGetString(GL11.GL_RENDERER), (System.nanoTime() - start) / 1_000_000);
             started.complete(null);
         } catch (Throwable e) {
@@ -118,7 +120,7 @@ public final class HeadlessClient implements Executor {
         }
     }
 
-    private void loadRenderingResources(Path gameDirectory) throws IOException {
+    private void loadRenderingResources(Path gameDirectory, MinecraftSessionService sessionService) throws IOException {
         ConfigTracker.INSTANCE.loadConfigs(ModConfig.Type.CLIENT, FMLPaths.CONFIGDIR.get());
         Minecraft minecraft = allocateWithoutConstructor(Minecraft.class);
         Minecraft.instance = minecraft;
@@ -135,6 +137,7 @@ public final class HeadlessClient implements Executor {
         resources.createReload(Runnable::run, Runnable::run, CompletableFuture.completedFuture(Unit.INSTANCE), packs.openAllSelected()).done().join();
         minecraft.resourceManager = resources;
         minecraft.textureManager = new TextureManager(resources);
+        minecraft.skinManager = new SkinManager(minecraft.textureManager, gameDirectory.resolve("assets").resolve("skins"), sessionService, this);
         NamedRenderTypeManager.init();
         ClientExtensionsManager.init();
         DimensionSpecialEffectsManager.init();
