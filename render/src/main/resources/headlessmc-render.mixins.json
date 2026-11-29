@@ -13,6 +13,8 @@
     "GameRendererMixin",
     "LevelParticleRecordingMixin",
     "LivingEntityRendererMixin",
+    "MapInstanceMixin",
+    "MapRendererMixin",
     "ServerChunkCacheMixin"
   ],
   "client": [

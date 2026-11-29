@@ -1,6 +1,7 @@
 package lt.tsx.headlessmc.tests.server;
 
 import com.google.gson.JsonObject;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
@@ -13,13 +14,18 @@ import lt.tsx.headlessmc.server.HeadlessMcServer;
 import lt.tsx.headlessmc.server.ServerSessions;
 import lt.tsx.headlessmc.server.bot.BotSession;
 import lt.tsx.headlessmc.server.bot.Bots;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.item.MapItem;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -98,6 +104,33 @@ public final class BotGameTests {
             })
             .thenWaitUntil(() -> GameTestBots.assertFinished(helper, image.get(), "picture with a fishing line"))
             .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = "bot_arena", timeoutTicks = 1200)
+    public static void levelPictureShowsMapInItemFrame(GameTestHelper helper) {
+        BlockPos framePos = helper.absolutePos(new BlockPos(3, GameTestBots.FLOOR_LAYER + 1, 5));
+        Picture picture = new Picture(Optional.of(new Camera(framePos.getX() + 0.5, framePos.getY() + 2.0, framePos.getZ() - 0.5, 0.0F, 60.0F)), 64, 36, Optional.empty());
+        ServerLevel level = helper.getLevel();
+        AtomicReference<CompletableFuture<Image>> withoutFrame = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Image>> withFrame = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> withoutFrame.set(pictureOf(level, picture)))
+            .thenWaitUntil(() -> GameTestBots.assertFinished(helper, withoutFrame.get(), "picture without the frame"))
+            .thenExecute(() -> {
+                ItemFrame frame = new ItemFrame(level, framePos, Direction.UP);
+                frame.setItem(MapItem.create(level, framePos.getX(), framePos.getZ(), (byte) 0, true, false));
+                level.addFreshEntity(frame);
+                withFrame.set(pictureOf(level, picture));
+            })
+            .thenWaitUntil(() -> GameTestBots.assertFinished(helper, withFrame.get(), "picture with the frame"))
+            .thenExecute(() -> helper.assertFalse(
+                Arrays.equals(withoutFrame.get().join().rgba(), withFrame.get().join().rgba()), "the item frame holding a map is not drawn"
+            ))
+            .thenSucceed();
+    }
+
+    private static CompletableFuture<Image> pictureOf(ServerLevel level, Picture picture) {
+        return CompletableFuture.supplyAsync(() -> ServerSessions.level(level).read(picture), runnable -> Thread.ofPlatform().name("Level picture").daemon().start(runnable));
     }
 
     @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = "bot_arena", timeoutTicks = 1200)

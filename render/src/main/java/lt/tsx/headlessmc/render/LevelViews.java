@@ -54,6 +54,10 @@ public final class LevelViews {
         for (LevelView view : OPEN) if (view.level instanceof ServerLevel) tick(view);
     }
 
+    public static void runOnServerRenderThread(Runnable task) {
+        CompletableFuture.runAsync(task, serverRenderThread).join();
+    }
+
     static boolean serverRenderThreadStarted() {
         return serverRenderThread != null && serverRenderThread.isStarted();
     }
