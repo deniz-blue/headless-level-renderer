@@ -8,11 +8,11 @@ public final class Extensions {
     private Extensions() {
     }
 
-    public static List<Extension> discover() {
-        Module module = Extensions.class.getModule();
+    public static List<Extension> discover(Class<?> adapter) {
+        Module module = adapter.getModule();
         ServiceLoader<Extension> loader = module.isNamed() && module.getLayer() != null
             ? ServiceLoader.load(module.getLayer(), Extension.class)
-            : ServiceLoader.load(Extension.class, Extensions.class.getClassLoader());
+            : ServiceLoader.load(Extension.class, adapter.getClassLoader());
         return loader.stream().map(ServiceLoader.Provider::get).toList();
     }
 

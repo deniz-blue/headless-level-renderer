@@ -1,10 +1,10 @@
-for (String module : ['api', 'session', 'mcp', 'packets', 'chat', 'render', 'tests']) {
+for (String module : ['api', 'session', 'http', 'packets', 'chat', 'render', 'tests']) {
     evaluationDependsOn(":$module")
 }
 
 dependencies {
     implementation project(':session')
-    implementation project(':mcp')
+    implementation project(':http')
     implementation project(':chat')
     for (String module : ['lwjgl', 'lwjgl-opengl', 'lwjgl-stb', 'lwjgl-glfw']) {
         additionalRuntimeClasspath "org.lwjgl:${module}:3.3.3"
@@ -35,7 +35,7 @@ neoForge {
     }
     mods {
         headlessmc {
-            for (String module : ['api', 'session', 'mcp', 'packets', 'chat', 'render', 'tests']) {
+            for (String module : ['api', 'session', 'http', 'packets', 'chat', 'render', 'tests']) {
                 sourceSet project(":$module").sourceSets.main
             }
             sourceSet sourceSets.main

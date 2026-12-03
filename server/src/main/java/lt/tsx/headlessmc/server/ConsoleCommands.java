@@ -26,7 +26,7 @@ final class ConsoleCommands {
         ServerLevel level = server.overworld();
         CommandSourceStack source = new CommandSourceStack(
             collecting(output), Vec3.atLowerCornerOf(level.getSharedSpawnPos()), Vec2.ZERO, level, CONSOLE_PERMISSION,
-            "MCP", Component.literal("MCP"), server, null
+            "HeadlessMC", Component.literal("HeadlessMC"), server, null
         ).withCallback((succeeded, value) -> {
             success[0] = succeeded;
             result[0] = value;

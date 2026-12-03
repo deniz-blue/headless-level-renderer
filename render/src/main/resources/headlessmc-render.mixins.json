@@ -5,6 +5,7 @@
   "plugin": "lt.tsx.headlessmc.render.server.ClientClassesOnServer",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "CatnipEntityLightMixin",
     "LineStateShardMixin",
     "ModelBlockRendererMixin",
     "ShaderInstanceMixin"
@@ -18,6 +19,13 @@
     "ServerChunkCacheMixin"
   ],
   "client": [
+    "DistantHorizonsOverridesMixin",
+    "DistantHorizonsRenderWrapperMixin",
+    "FlywheelShadersModHelperMixin",
+    "FlywheelVisualizationMixin",
+    "IrisDistantHorizonsHandlersMixin",
+    "IrisShaderPackMixin",
+    "IrisWorldRenderingSettingsMixin",
     "LevelRendererMixin"
   ],
   "injectors": {

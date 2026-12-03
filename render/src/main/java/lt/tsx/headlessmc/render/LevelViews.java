@@ -22,6 +22,7 @@ public final class LevelViews {
     private static final int UNLIMITED_FRAMES_PER_SECOND = 260;
     private static HeadlessClient serverRenderThread;
     private static int clientStreams;
+    private static boolean clientLoopFollowsStreams;
 
     private LevelViews() {
     }
@@ -103,15 +104,20 @@ public final class LevelViews {
         }
     }
 
+    public static void setClientLoopFollowsStreams(boolean follows) {
+        clientLoopFollowsStreams = follows;
+    }
+
     static void clientStreamStarted(int framesPerSecond) {
         clientStreams++;
+        if (!clientLoopFollowsStreams) return;
         Minecraft minecraft = Minecraft.getInstance();
         int loops = Math.min(UNLIMITED_FRAMES_PER_SECOND, framesPerSecond * CLIENT_LOOPS_PER_FRAME);
         if (minecraft.getWindow().getFramerateLimit() < loops) minecraft.getWindow().setFramerateLimit(loops);
     }
 
     static void clientStreamStopped() {
-        if (--clientStreams > 0) return;
+        if (--clientStreams > 0 || !clientLoopFollowsStreams) return;
         Minecraft minecraft = Minecraft.getInstance();
         minecraft.getWindow().setFramerateLimit(minecraft.options.framerateLimit().get());
     }

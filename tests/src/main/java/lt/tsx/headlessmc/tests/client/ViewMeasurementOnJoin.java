@@ -1,6 +1,6 @@
 package lt.tsx.headlessmc.tests.client;
 
-import lt.tsx.headlessmc.client.HeadlessMcClient;
+import lt.tsx.headlessmc.client.windowless.HeadlessMcClient;
 import lt.tsx.headlessmc.tests.ViewMeasurement;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;

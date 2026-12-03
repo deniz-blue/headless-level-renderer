@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import lt.tsx.headlessmc.api.Session;
-import lt.tsx.headlessmc.mcp.SessionDirectory;
+import lt.tsx.headlessmc.http.SessionDirectory;
 import lt.tsx.headlessmc.server.bot.BotSession;
 import lt.tsx.headlessmc.server.bot.Bots;
 import net.minecraft.core.registries.Registries;

@@ -1,6 +1,7 @@
 package lt.tsx.headlessmc.render;
 
 import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.shaders.FogShape;
@@ -44,6 +45,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 import org.joml.Vector3f;
 import org.joml.Matrix4fStack;
 import org.joml.Quaternionf;
@@ -122,13 +125,15 @@ public final class LevelViewRenderer implements AutoCloseable {
         }
         if (meshed.results() == null || meshed.results().renderedLayers.isEmpty()) return;
         Map<RenderType, VertexBuffer> layers = new HashMap<>();
-        for (Map.Entry<RenderType, MeshData> layer : meshed.results().renderedLayers.entrySet()) {
-            VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-            layers.put(layer.getKey(), buffer);
-            buffer.bind();
-            buffer.upload(layer.getValue());
-        }
-        VertexBuffer.unbind();
+        LevelViewDrawing.run(() -> {
+            for (Map.Entry<RenderType, MeshData> layer : meshed.results().renderedLayers.entrySet()) {
+                VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
+                layers.put(layer.getKey(), buffer);
+                buffer.bind();
+                buffer.upload(layer.getValue());
+            }
+            VertexBuffer.unbind();
+        });
         sections.put(key, new UploadedSection(meshed.pos(), meshed.version(), layers, meshed.results().transparencyState));
     }
 
@@ -143,15 +148,17 @@ public final class LevelViewRenderer implements AutoCloseable {
     void uploadEntities(EntityMeshes meshes) {
         EntityMeshes.runTextureUploads();
         Map<RenderType, VertexBuffer> buffers = new LinkedHashMap<>();
-        for (EntityMeshes.Mesh mesh : meshes.meshes()) {
-            VertexBuffer buffer = entityBuffers.remove(mesh.type());
-            if (buffer == null) buffer = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
-            buffer.bind();
-            buffer.upload(mesh.data());
-            mesh.memory().close();
-            buffers.put(mesh.type(), buffer);
-        }
-        VertexBuffer.unbind();
+        LevelViewDrawing.run(() -> {
+            for (EntityMeshes.Mesh mesh : meshes.meshes()) {
+                VertexBuffer buffer = entityBuffers.remove(mesh.type());
+                if (buffer == null) buffer = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
+                buffer.bind();
+                buffer.upload(mesh.data());
+                mesh.memory().close();
+                buffers.put(mesh.type(), buffer);
+            }
+            VertexBuffer.unbind();
+        });
         entityBuffers.values().forEach(VertexBuffer::close);
         entityBuffers = buffers;
         entitiesTessellatedFrom = meshes.camera();
@@ -165,17 +172,43 @@ public final class LevelViewRenderer implements AutoCloseable {
         return drawingInto != null ? drawingInto.height : window.getHeight();
     }
 
-    void draw(Camera camera, LevelLighting lighting, LevelSky sky, SubLevelPlots plots, ViewParticles particles, Consumer<Image> receiver) {
+    void draw(Camera camera, LevelLighting lighting, LevelSky sky, @Nullable FarTerrain farTerrain, SubLevelPlots plots, ViewParticles particles, Consumer<Image> receiver) {
         RenderSystem.assertOnRenderThread();
+        int[] gameLightmap = readLightmap();
+        int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int[] viewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
         drawingInto = target;
         try {
-            drawInto(camera, lighting, sky, plots, particles, receiver);
+            LevelViewDrawing.run(() -> drawInto(camera, lighting, sky, farTerrain, plots, particles, receiver));
         } finally {
             drawingInto = null;
+            restoreLightmap(gameLightmap);
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFramebuffer);
+            GlStateManager._viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
         }
     }
 
-    private void drawInto(Camera camera, LevelLighting lighting, LevelSky sky, SubLevelPlots plots, ViewParticles particles, Consumer<Image> receiver) {
+    private static int[] readLightmap() {
+        NativeImage pixels = Minecraft.getInstance().gameRenderer.lightTexture().lightPixels;
+        int[] abgr = new int[LevelLighting.LIGHT_LEVELS * LevelLighting.LIGHT_LEVELS];
+        for (int sky = 0; sky < LevelLighting.LIGHT_LEVELS; sky++) {
+            for (int block = 0; block < LevelLighting.LIGHT_LEVELS; block++) abgr[sky * LevelLighting.LIGHT_LEVELS + block] = pixels.getPixelRGBA(block, sky);
+        }
+        return abgr;
+    }
+
+    private static void restoreLightmap(int[] pixels) {
+        LightTexture lightmap = Minecraft.getInstance().gameRenderer.lightTexture();
+        for (int sky = 0; sky < LevelLighting.LIGHT_LEVELS; sky++) {
+            for (int block = 0; block < LevelLighting.LIGHT_LEVELS; block++) {
+                lightmap.lightPixels.setPixelRGBA(block, sky, pixels[sky * LevelLighting.LIGHT_LEVELS + block]);
+            }
+        }
+        lightmap.lightTexture.upload();
+    }
+
+    private void drawInto(Camera camera, LevelLighting lighting, LevelSky sky, @Nullable FarTerrain farTerrain, SubLevelPlots plots, ViewParticles particles, Consumer<Image> receiver) {
         writeLightmap(lighting);
         Matrix4f projection = projection(options, target.width, target.height);
         Matrix4f modelView = modelView(camera);
@@ -194,10 +227,13 @@ public final class LevelViewRenderer implements AutoCloseable {
         target.clear(Minecraft.ON_OSX);
         target.bindWrite(true);
         drawSky(sky, modelView);
-        useTerrainFog(sky);
+        FarTerrainView farTerrainView = new FarTerrainView(camera, options.distanceInChunks(), sky, target, modelView, projection);
+        if (farTerrain != null && !sky.thickFog()) FogRenderer.setupNoFog();
+        else useTerrainFog(sky);
         RenderSystem.enableCull();
         Comparator<UploadedSection> nearestFirst = Comparator.comparingDouble(section -> section.pos().center().distToCenterSqr(eye));
         for (RenderType layer : RenderType.chunkBufferLayers()) {
+            if (farTerrain != null) farTerrain.drawBeforeChunkLayer(layer, farTerrainView);
             if (layer == RenderType.translucent()) {
                 drawEntities(lighting, eye, modelView, projection);
                 drawParticles(particles, camera, frustum, modelView, type -> !type.isTranslucent());

@@ -8,7 +8,7 @@ import java.nio.file.Path;
 import java.util.Set;
 import lt.tsx.headlessmc.api.Image;
 import lt.tsx.headlessmc.api.Subscription;
-import lt.tsx.headlessmc.mcp.PngEncoding;
+import lt.tsx.headlessmc.http.PngEncoding;
 import lt.tsx.headlessmc.render.Camera;
 import lt.tsx.headlessmc.render.FrameStatistics;
 import lt.tsx.headlessmc.render.LevelView;

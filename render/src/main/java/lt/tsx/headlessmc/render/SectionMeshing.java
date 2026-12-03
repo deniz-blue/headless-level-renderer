@@ -48,6 +48,6 @@ final class SectionMeshing {
         SectionCopies copies, SectionPos section, boolean smoothLighting, @Nullable Quaternionfc plotRotation, VertexSorting sorting, SectionBufferBuilderPack pack
     ) {
         LevelSectionRegion region = new LevelSectionRegion(copies, section, smoothLighting, plotRotation);
-        return CompletableFuture.supplyAsync(() -> COMPILERS.get().compile(section, region, sorting, pack), WORKERS);
+        return CompletableFuture.supplyAsync(() -> LevelViewDrawing.call(() -> COMPILERS.get().compile(section, region, sorting, pack)), WORKERS);
     }
 }

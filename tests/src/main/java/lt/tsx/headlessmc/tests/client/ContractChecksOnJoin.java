@@ -5,7 +5,7 @@ import com.mojang.logging.LogUtils;
 import java.util.concurrent.TimeUnit;
 import lt.tsx.headlessmc.api.Session;
 import lt.tsx.headlessmc.client.ClientSessions;
-import lt.tsx.headlessmc.client.HeadlessMcClient;
+import lt.tsx.headlessmc.client.windowless.HeadlessMcClient;
 import lt.tsx.headlessmc.packets.SendPacket;
 import lt.tsx.headlessmc.tests.ContractCheck;
 import lt.tsx.headlessmc.tests.ContractChecks;

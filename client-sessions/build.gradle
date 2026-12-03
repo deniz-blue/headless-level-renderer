@@ -1,0 +1,5 @@
+dependencies {
+    implementation project(':session')
+    implementation project(':http')
+    implementation project(':render')
+}

@@ -49,13 +49,22 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
     }
 
     static EntityMeshes tessellate(Level level, Camera camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots) {
+        Minecraft minecraft = Minecraft.getInstance();
+        Frustum cullingFrustum = minecraft.levelRenderer == null ? null : minecraft.levelRenderer.cullingFrustum;
+        net.minecraft.client.Camera entityCamera = minecraft.getEntityRenderDispatcher().camera;
+        Entity crosshairEntity = minecraft.getEntityRenderDispatcher().crosshairPickEntity;
+        net.minecraft.client.Camera blockEntityCamera = minecraft.getBlockEntityRenderDispatcher().camera;
         try {
             while (true) {
-                EntityMeshes meshes = tessellateSkippingFailedTypes(level, camera, width, height, options, partialTick, plots);
+                EntityMeshes meshes = LevelViewDrawing.callWithEntityLight(FaceShading.of(level), () -> tessellateSkippingFailedTypes(level, camera, width, height, options, partialTick, plots));
                 if (meshes != null) return meshes;
             }
         } finally {
             if (!RenderSystem.isOnRenderThread()) takeTextureUploads();
+            if (minecraft.levelRenderer != null) minecraft.levelRenderer.cullingFrustum = cullingFrustum;
+            minecraft.getEntityRenderDispatcher().camera = entityCamera;
+            minecraft.getEntityRenderDispatcher().crosshairPickEntity = crosshairEntity;
+            minecraft.getBlockEntityRenderDispatcher().camera = blockEntityCamera;
         }
     }
 

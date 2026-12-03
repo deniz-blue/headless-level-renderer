@@ -1,12 +1,13 @@
-for (String module : ['api', 'session', 'mcp', 'packets', 'chat', 'render', 'tests']) {
+for (String module : ['api', 'session', 'http', 'packets', 'chat', 'render', 'client-sessions', 'tests']) {
     evaluationDependsOn(":$module")
 }
 
 dependencies {
     implementation project(':session')
-    implementation project(':mcp')
+    implementation project(':http')
     implementation project(':chat')
     implementation project(':render')
+    implementation project(':client-sessions')
 }
 
 def copyClientDefaultConfigs = tasks.register('copyClientDefaultConfigs', Copy) {
@@ -30,7 +31,7 @@ neoForge {
     }
     mods {
         headlessmc {
-            for (String module : ['api', 'session', 'mcp', 'packets', 'chat', 'render', 'tests']) {
+            for (String module : ['api', 'session', 'http', 'packets', 'chat', 'render', 'client-sessions', 'tests']) {
                 sourceSet project(":$module").sourceSets.main
             }
             sourceSet sourceSets.main

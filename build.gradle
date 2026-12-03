@@ -4,7 +4,8 @@ plugins {
 
 ext.neoForgeVersion = '21.1.249'
 ext.gsonVersion = '2.10.1'
-ext.minecraftModules = ['packets', 'chat', 'render', 'client', 'server', 'tests']
+ext.minecraftLibraries = ['packets', 'chat', 'render', 'client-sessions']
+ext.minecraftModules = ['packets', 'chat', 'render', 'client-sessions', 'client', 'client-companion', 'server', 'tests']
 
 subprojects {
     apply plugin: 'java-library'
@@ -20,6 +21,24 @@ subprojects {
     }
     test {
         useJUnitPlatform()
+    }
+    jar {
+        manifest {
+            attributes 'Automatic-Module-Name': "lt.tsx.headlessmc.${project.name.replace('-', '_')}", 'Implementation-Version': project.version
+        }
+    }
+    if (name in rootProject.minecraftLibraries) {
+        def nestedJar = tasks.register('nestedJar', Jar) {
+            archiveClassifier = 'nested'
+            from sourceSets.main.output
+            from 'src/nested/resources'
+            manifest {
+                attributes 'Automatic-Module-Name': "lt.tsx.headlessmc.${project.name.replace('-', '_')}", 'Implementation-Version': project.version, 'FMLModType': 'GAMELIBRARY'
+            }
+        }
+        configurations.consumable('nestedElements') {
+            outgoing.artifact(nestedJar)
+        }
     }
     if (name in rootProject.minecraftModules) {
         apply plugin: 'net.neoforged.moddev'
