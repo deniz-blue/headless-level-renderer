@@ -1,5 +1,6 @@
 package lt.tsx.headlessmc.render;
 
+import lt.tsx.headlessmc.api.CameraPose;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;

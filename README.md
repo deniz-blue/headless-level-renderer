@@ -8,22 +8,27 @@ Pictures and live frames of Minecraft worlds. NeoForge 1.21.1.
 
 ## Modules
 
-`install` is at the root, the others in `neoforge-1.21.1`.
+No Minecraft or loader class in the root modules.
 
-| module | holds |
+| root module | holds |
+| --- | --- |
+| `api` | `LevelView`, `LevelCamera`, `RenderedFrame`, `ViewableLevels` and their values |
+| `http` | HTTP endpoint, on `api` only |
+| `install` | vanilla Minecraft downloader |
+
+| `neoforge-1.21.1` module | holds |
 | --- | --- |
 | `render` | level views, cameras, frames |
-| `http` | HTTP endpoint |
+| `client-levels` | the joined server as a `ViewableLevels` |
 | `server` | dedicated server mod |
 | `client` | windowless client mod |
 | `client-companion` | mod jar for a windowed client |
 | `tests` | GameTests, client checks, stream measurement |
-| `install` | vanilla Minecraft downloader |
 
 ## API
 
 ```java
-LevelView view = LevelView.open(level);
+LevelView view = LevelViews.open(level);
 LevelCamera camera = view.createCamera(new CameraPose(8, 67, -260, 0, 20), 854, 480);
 camera.render()
     .thenApply(frame -> PngEncoding.encode(frame.pixels()))
@@ -33,15 +38,14 @@ camera.render()
 ### LevelView
 
 ```
-LevelView.open(Level) -> LevelView
+LevelViews.open(Level) -> LevelView
 LevelView.createCamera(CameraPose, int width, int height) -> LevelCamera
 LevelView.createCamera(CameraPose, int width, int height, LevelViewOptions) -> LevelCamera
-LevelView.level() -> Level
 LevelView.isClosed() -> boolean
 LevelView.close()
 ```
 
-- takes a `ServerLevel` or a `ClientLevel`; open it on that level's thread
+- `LevelViews` is in `render`; it takes a `ServerLevel` or a `ClientLevel`; open it on that level's thread
 - its cameras share the copied chunk sections and their meshes
 - on a server it loads and generates no chunk
   - chunks out of memory are read from disk
@@ -95,8 +99,25 @@ LevelViews.setClientLoopFollowsStreams(boolean)
 - `Image`: RGBA, top row first, opaque
 - `CameraPose`: the eye; yaw 0 looks south, 90 west; pitch 90 looks down
 - ranges and defaults of `LevelViewOptions` are those of [`GET /picture`](#get-picture)
-- `PngEncoding` is in `http`
+- `PngEncoding` is in `http`, `LevelViews` in `render`, the rest in `api`
 - `setClientLoopFollowsStreams(true)` lets a client's loop run faster while a camera streams; the windowless client turns it on
+
+### ViewableLevels
+
+What a game hands to `HttpEndpoint.start(int port, Path folder, ViewableLevels)`.
+
+```
+ViewableLevels.ids() -> List<String>
+ViewableLevels.find(String id) -> Optional<ViewableLevel>
+ViewableLevel.id() -> String
+ViewableLevel.levelThread() -> Executor
+ViewableLevel.openView() -> LevelView
+ViewableLevel.playerEyes() -> Optional<CameraPose>
+HttpEndpoint.stopWhenProcessExits()
+```
+
+- `openView` and `playerEyes` are called on `levelThread`
+- `ids` and `find` may be called from any thread
 
 ### Installer
 

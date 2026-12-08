@@ -1,5 +1,7 @@
 package lt.tsx.headlessmc.render;
 
+import lt.tsx.headlessmc.api.CameraPose;
+import lt.tsx.headlessmc.api.LevelViewOptions;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;

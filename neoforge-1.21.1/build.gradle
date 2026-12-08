@@ -3,7 +3,8 @@ plugins {
 }
 
 ext.neoForgeVersion = '21.1.249'
-ext.minecraftLibraries = ['render', 'http']
+ext.minecraftLibraries = ['render', 'client-levels']
+ext.sharedModules = [':api', ':http']
 
 subprojects {
     apply plugin: 'net.neoforged.moddev'
@@ -17,16 +18,5 @@ subprojects {
         testImplementation files(sourceSets.main.compileClasspath)
         testRuntimeOnly files(sourceSets.main.runtimeClasspath)
     }
-    if (name in parent.minecraftLibraries) {
-        def nestedJar = tasks.register('nestedJar', Jar) {
-            archiveClassifier = 'nested'
-            from sourceSets.main.output
-            manifest {
-                attributes 'Automatic-Module-Name': "lt.tsx.headlessmc.${project.name.replace('-', '_')}", 'Implementation-Version': project.version, 'FMLModType': 'GAMELIBRARY'
-            }
-        }
-        configurations.consumable('nestedElements') {
-            outgoing.artifact(nestedJar)
-        }
-    }
+    if (name in parent.minecraftLibraries) rootProject.addNestedJar(project)
 }

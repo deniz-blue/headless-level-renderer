@@ -1,5 +1,6 @@
 package lt.tsx.headlessmc.render;
 
+import lt.tsx.headlessmc.api.LevelView;
 import com.mojang.logging.LogUtils;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -19,7 +20,7 @@ import org.slf4j.Logger;
 
 public final class LevelViews {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final List<LevelView> OPEN = new CopyOnWriteArrayList<>();
+    private static final List<MinecraftLevelView> OPEN = new CopyOnWriteArrayList<>();
     private static final int CLIENT_LOOPS_PER_FRAME = 4;
     private static final int UNLIMITED_FRAMES_PER_SECOND = 260;
     private static HeadlessClient serverRenderThread;
@@ -30,20 +31,22 @@ public final class LevelViews {
     private LevelViews() {
     }
 
-    static void add(LevelView view) {
+    public static LevelView open(Level level) {
+        MinecraftLevelView view = new MinecraftLevelView(level, renderThreadFor(level));
         OPEN.add(view);
+        return view;
     }
 
     public static void tickServerViews() {
-        LevelCamera.serverTicked();
+        MinecraftLevelCamera.serverTicked();
         if (serverRenderThread == null) return;
         serverRenderThread.startFailure().ifPresent(failure -> OPEN.forEach(view -> view.fail(failure)));
         if (!serverRenderThread.isStarted()) return;
-        for (LevelView view : OPEN) if (view.level() instanceof ServerLevel) tick(view);
+        for (MinecraftLevelView view : OPEN) if (view.level() instanceof ServerLevel) tick(view);
     }
 
     public static void closeServerViews() {
-        for (LevelView view : OPEN) {
+        for (MinecraftLevelView view : OPEN) {
             if (!(view.level() instanceof ServerLevel)) continue;
             view.close();
             OPEN.remove(view);
@@ -60,7 +63,7 @@ public final class LevelViews {
 
     private static void tickClientViews() {
         Level current = Minecraft.getInstance().level;
-        for (LevelView view : OPEN) {
+        for (MinecraftLevelView view : OPEN) {
             if (!(view.level() instanceof ClientLevel)) continue;
             if (view.level() != current) view.close();
             tick(view);
@@ -70,7 +73,7 @@ public final class LevelViews {
     public static void sectionChanged(Level level, int sectionX, int sectionY, int sectionZ) {
         if (OPEN.isEmpty()) return;
         long section = SectionPos.asLong(sectionX, sectionY, sectionZ);
-        for (LevelView view : OPEN) if (view.level() == level) view.sectionChanged(section);
+        for (MinecraftLevelView view : OPEN) if (view.level() == level) view.sectionChanged(section);
     }
 
     // LevelRenderer.setBlockDirty: a block change can change the meshes of every section within one block of it.
@@ -85,7 +88,7 @@ public final class LevelViews {
         }
     }
 
-    private static void tick(LevelView view) {
+    private static void tick(MinecraftLevelView view) {
         if (view.isClosed()) {
             OPEN.remove(view);
             return;
@@ -116,7 +119,7 @@ public final class LevelViews {
         minecraft.getWindow().setFramerateLimit(minecraft.options.framerateLimit().get());
     }
 
-    static Executor renderThreadFor(Level level) {
+    private static Executor renderThreadFor(Level level) {
         if (level instanceof ServerLevel server) return serverRenderThread(server);
         tickClientViewsFromNowOn();
         return Minecraft.getInstance();

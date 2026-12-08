@@ -1,7 +1,7 @@
 package lt.tsx.headlessmc.tests;
 
 import java.util.concurrent.CompletableFuture;
-import lt.tsx.headlessmc.render.CameraPose;
+import lt.tsx.headlessmc.api.CameraPose;
 import net.minecraft.world.level.Level;
 
 public record ContractCheck(String name, Body body) {

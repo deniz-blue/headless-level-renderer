@@ -2,7 +2,7 @@ package lt.tsx.headlessmc.client.windowless;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import lt.tsx.headlessmc.http.ClientPictureSources;
+import lt.tsx.headlessmc.client.levels.JoinedServerLevels;
 import lt.tsx.headlessmc.http.HttpEndpoint;
 import lt.tsx.headlessmc.render.LevelViews;
 import net.minecraft.client.Minecraft;
@@ -20,11 +20,11 @@ public final class HeadlessMcClient {
     public HeadlessMcClient() {
         LevelViews.setClientLoopFollowsStreams(true);
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> keepLevelCurrent());
-        ClientPictureSources sources = ClientPictureSources.followJoinedServer();
+        JoinedServerLevels levels = JoinedServerLevels.followJoinedServer();
         Integer port = Integer.getInteger(HttpEndpoint.PORT_PROPERTY);
         if (port == null) return;
         try {
-            sources.serveHttp(port, FMLPaths.GAMEDIR.get().toAbsolutePath());
+            HttpEndpoint.start(port, FMLPaths.GAMEDIR.get().toAbsolutePath(), levels).stopWhenProcessExits();
         } catch (IOException e) {
             throw new UncheckedIOException("could not start the HTTP endpoint on port " + port, e);
         }

@@ -1,17 +1,20 @@
-for (String module : ['render', 'http']) {
-    evaluationDependsOn(":neoforge-1.21.1:$module")
+def libraryModules = parent.sharedModules + parent.minecraftLibraries.collect { ":neoforge-1.21.1:$it".toString() }
+
+for (String module : libraryModules) {
+    evaluationDependsOn(module)
 }
 
 base.archivesName = 'headlessmc-companion'
 
 dependencies {
     implementation project(':neoforge-1.21.1:render')
-    implementation project(':neoforge-1.21.1:http')
+    implementation project(':http')
+    implementation project(':neoforge-1.21.1:client-levels')
 }
 
 dependencies {
-    for (String module : parent.minecraftLibraries) {
-        jarJar project(path: ":neoforge-1.21.1:$module", configuration: 'nestedElements')
+    for (String module : libraryModules) {
+        jarJar project(path: module, configuration: 'nestedElements')
     }
 }
 
@@ -29,8 +32,8 @@ neoForge {
     }
     mods {
         headlessmc_companion {
-            for (String module : ['render', 'http']) {
-                sourceSet project(":neoforge-1.21.1:$module").sourceSets.main
+            for (String module : libraryModules) {
+                sourceSet project(module).sourceSets.main
             }
             sourceSet sourceSets.main
         }

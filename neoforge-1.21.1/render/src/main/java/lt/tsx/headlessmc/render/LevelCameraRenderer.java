@@ -1,5 +1,8 @@
 package lt.tsx.headlessmc.render;
 
+import lt.tsx.headlessmc.api.CameraPose;
+import lt.tsx.headlessmc.api.Image;
+import lt.tsx.headlessmc.api.LevelViewOptions;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -167,7 +170,7 @@ public final class LevelCameraRenderer implements AutoCloseable {
         writeLightmap(lighting);
         Matrix4f projection = projection(options, target.width, target.height);
         Matrix4f modelView = modelView(camera);
-        Vec3 eye = camera.position();
+        Vec3 eye = MinecraftPoses.positionOf(camera);
         List<UploadedSections.Section> inRange = new ArrayList<>();
         for (UploadedSections.Section section : sections.all()) if (viewpoint.hasInRange(section.pos(), plots)) inRange.add(section);
         sections.sortTranslucentNearest(eye, inRange);

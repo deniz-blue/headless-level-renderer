@@ -1,5 +1,7 @@
 package lt.tsx.headlessmc.render;
 
+import lt.tsx.headlessmc.api.CameraPose;
+import lt.tsx.headlessmc.api.LevelViewOptions;
 import com.mojang.blaze3d.pipeline.RenderCall;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;

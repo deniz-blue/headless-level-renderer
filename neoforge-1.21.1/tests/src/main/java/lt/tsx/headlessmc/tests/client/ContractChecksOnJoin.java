@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import lt.tsx.headlessmc.client.windowless.HeadlessMcClient;
-import lt.tsx.headlessmc.render.CameraPose;
+import lt.tsx.headlessmc.api.CameraPose;
 import lt.tsx.headlessmc.tests.ContractCheck;
 import lt.tsx.headlessmc.tests.ContractChecks;
 import net.minecraft.client.Minecraft;

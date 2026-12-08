@@ -1,8 +1,8 @@
 package lt.tsx.headlessmc.tests.server;
 
 import java.util.concurrent.CompletableFuture;
-import lt.tsx.headlessmc.render.CameraPose;
-import lt.tsx.headlessmc.render.Image;
+import lt.tsx.headlessmc.api.CameraPose;
+import lt.tsx.headlessmc.api.Image;
 import lt.tsx.headlessmc.server.HeadlessMcServer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;

@@ -1,5 +1,6 @@
 package lt.tsx.headlessmc.render;
 
+import lt.tsx.headlessmc.api.CameraPose;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.util.CubicSampler;
 import net.minecraft.util.Mth;
@@ -12,7 +13,7 @@ public record LevelSky(DimensionSpecialEffects.SkyType type, Vec3 skyColour, Vec
     public static LevelSky of(Level level, CameraPose camera, int distanceInChunks) {
         DimensionSpecialEffects effects = DimensionSpecialEffects.forType(level.dimensionType());
         BiomeManager biomes = level.getBiomeManager();
-        Vec3 quartPosition = camera.position().subtract(2.0, 2.0, 2.0).scale(0.25);
+        Vec3 quartPosition = MinecraftPoses.positionOf(camera).subtract(2.0, 2.0, 2.0).scale(0.25);
         float timeOfDay = level.getTimeOfDay(1.0F);
         float daylight = Mth.clamp(Mth.cos(timeOfDay * Mth.TWO_PI) * 2.0F + 0.5F, 0.0F, 1.0F);
         Vec3 sky = CubicSampler.gaussianSampleVec3(

@@ -1,10 +1,12 @@
-for (String module : ['render', 'http', 'tests']) {
-    evaluationDependsOn(":neoforge-1.21.1:$module")
+def modModules = parent.sharedModules + [':neoforge-1.21.1:render', ':neoforge-1.21.1:tests']
+
+for (String module : modModules) {
+    evaluationDependsOn(module)
 }
 
 dependencies {
     implementation project(':neoforge-1.21.1:render')
-    implementation project(':neoforge-1.21.1:http')
+    implementation project(':http')
     for (String module : ['lwjgl', 'lwjgl-opengl', 'lwjgl-stb', 'lwjgl-glfw']) {
         additionalRuntimeClasspath "org.lwjgl:${module}:3.3.3"
         additionalRuntimeClasspath "org.lwjgl:${module}:3.3.3:natives-linux"
@@ -33,8 +35,8 @@ neoForge {
     }
     mods {
         headlessmc {
-            for (String module : ['render', 'http', 'tests']) {
-                sourceSet project(":neoforge-1.21.1:$module").sourceSets.main
+            for (String module : modModules) {
+                sourceSet project(module).sourceSets.main
             }
             sourceSet sourceSets.main
         }

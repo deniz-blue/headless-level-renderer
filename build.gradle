@@ -1,4 +1,18 @@
 ext.gsonVersion = '2.10.1'
+ext.slf4jVersion = '2.0.9'
+
+ext.addNestedJar = { Project module ->
+    def nestedJar = module.tasks.register('nestedJar', Jar) {
+        archiveClassifier = 'nested'
+        from module.sourceSets.main.output
+        manifest {
+            attributes 'Automatic-Module-Name': "lt.tsx.headlessmc.${module.name.replace('-', '_')}", 'Implementation-Version': module.version, 'FMLModType': 'GAMELIBRARY'
+        }
+    }
+    module.configurations.consumable('nestedElements') {
+        outgoing.artifact(nestedJar)
+    }
+}
 
 configure(subprojects.findAll { it.childProjects.isEmpty() }) {
     apply plugin: 'java-library'
@@ -20,4 +34,5 @@ configure(subprojects.findAll { it.childProjects.isEmpty() }) {
             attributes 'Automatic-Module-Name': "lt.tsx.headlessmc.${project.name.replace('-', '_')}", 'Implementation-Version': project.version
         }
     }
+    if (path in [':api', ':http']) rootProject.addNestedJar(project)
 }

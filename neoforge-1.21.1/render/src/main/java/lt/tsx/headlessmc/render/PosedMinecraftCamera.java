@@ -1,5 +1,6 @@
 package lt.tsx.headlessmc.render;
 
+import lt.tsx.headlessmc.api.CameraPose;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionfc;
 

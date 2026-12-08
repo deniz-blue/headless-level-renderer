@@ -4,9 +4,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import lt.tsx.headlessmc.render.CameraPose;
-import lt.tsx.headlessmc.render.Image;
-import lt.tsx.headlessmc.render.LevelView;
+import lt.tsx.headlessmc.api.CameraPose;
+import lt.tsx.headlessmc.api.Image;
+import lt.tsx.headlessmc.api.LevelView;
+import lt.tsx.headlessmc.render.LevelViews;
 import net.minecraft.world.level.Level;
 
 public final class ContractChecks {
@@ -21,7 +22,7 @@ public final class ContractChecks {
     }
 
     private static CompletableFuture<Void> pictureFromEyes(Level level, CameraPose eyes) {
-        LevelView view = LevelView.open(level);
+        LevelView view = LevelViews.open(level);
         return view.createCamera(eyes, PICTURE_WIDTH, PICTURE_HEIGHT).render()
             .whenComplete((frame, failure) -> view.close())
             .thenAccept(frame -> requireTwoColors(frame.pixels()));

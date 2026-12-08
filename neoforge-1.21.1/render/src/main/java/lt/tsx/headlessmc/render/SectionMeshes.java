@@ -181,7 +181,7 @@ final class SectionMeshes {
             if (!viewpoint.hasInRange(pos, plots)) continue;
             boolean visible = viewpoint.mayShow(pos, plots);
             if (!visible && !viewpoint.streaming()) continue;
-            Vec3 eye = viewpoint.pose().position();
+            Vec3 eye = MinecraftPoses.positionOf(viewpoint.pose());
             Candidate candidate = new Candidate(key, visible, centre.distanceToSqr(eye), eye);
             if (best == null || Candidate.MESHING_ORDER.compare(candidate, best) < 0) best = candidate;
         }
