@@ -8,6 +8,8 @@ Pictures and live frames of Minecraft worlds. NeoForge 1.21.1.
 
 ## Modules
 
+`install` is at the root, the others in `neoforge-1.21.1`.
+
 | module | holds |
 | --- | --- |
 | `render` | level views, cameras, frames |
@@ -174,20 +176,20 @@ Drawing on a server or a windowless client needs Linux with Mesa EGL.
 
 ### Server
 
-- `./gradlew :server:runServer`, game folder `server/run`
-- the run copies `server/defaultconfigs` into `server/run/defaultconfigs`
+- `./gradlew :neoforge-1.21.1:server:runServer`, game folder `neoforge-1.21.1/server/run`
+- the run copies `server/defaultconfigs` into `server/run/defaultconfigs`, both in `neoforge-1.21.1`
 
 ### Windowless client
 
-- set `earlyWindowControl = false` in `client/run/config/fml.toml`
-- `./gradlew :client:runClient -Pusername=NAME -Pjoin=HOST:PORT`, offline-mode servers
+- set `earlyWindowControl = false` in `neoforge-1.21.1/client/run/config/fml.toml`
+- `./gradlew :neoforge-1.21.1:client:runClient -Pusername=NAME -Pjoin=HOST:PORT`, offline-mode servers
 - for the endpoint, put `-Dheadlessmc.http.port=N` in `JDK_JAVA_OPTIONS`
-- the run copies `client/defaultconfigs` into `client/run/defaultconfigs`
+- the run copies `client/defaultconfigs` into `client/run/defaultconfigs`, both in `neoforge-1.21.1`
 
 ### Companion
 
-- `./gradlew :client-companion:jar`
-- put `client-companion/build/libs/headlessmc-companion-0.1.0.jar` in `mods`
+- `./gradlew :neoforge-1.21.1:client-companion:jar`
+- put `neoforge-1.21.1/client-companion/build/libs/headlessmc-companion-0.1.0.jar` in `mods`
 - `config/headlessmc_companion-client.toml`
 
 | key | default | |
@@ -195,20 +197,20 @@ Drawing on a server or a windowless client needs Linux with Mesa EGL.
 | `enabled` | `true` | serve the endpoint |
 | `port` | `0` | 0 picks a free port |
 
-- `./gradlew :client-companion:runClient` for a development client
+- `./gradlew :neoforge-1.21.1:client-companion:runClient` for a development client
 
 ## Checks
 
 - `./gradlew build`: unit tests
   - `-Poffline=true` skips the one download from Mojang
 - GameTests
-  - `./gradlew build :server:createServerLaunchScript :server:prepareServerRun`
-  - `server/build/moddev/runServer.sh`, then `/test runall` on its console
+  - `./gradlew build :neoforge-1.21.1:server:createServerLaunchScript :neoforge-1.21.1:server:prepareServerRun`
+  - `neoforge-1.21.1/server/build/moddev/runServer.sh`, then `/test runall` on its console
   - only failures are logged
   - the Create test runs when Create is installed
 - client checks
   - add `-PcontractChecks` to the windowless client run
-  - `Contract checks finished` in `client/run/logs/latest.log`
+  - `Contract checks finished` in `neoforge-1.21.1/client/run/logs/latest.log`
 - stream measurement
   - `-Dheadlessmc.measureViewSeconds=N`, on a server or a windowless client
   - streams 854x480 at 30 frames per second, circling spawn, and logs `FrameStatistics` each second

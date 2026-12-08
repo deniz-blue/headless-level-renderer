@@ -1,6 +1,0 @@
-dependencies {
-    implementation project(':http')
-    implementation project(':render')
-    compileOnly project(':client')
-    compileOnly project(':server')
-}

@@ -6,4 +6,5 @@ pluginManagement {
 }
 
 rootProject.name = 'headlessmc'
-include 'render', 'http', 'install', 'client', 'client-companion', 'server', 'tests'
+include 'install'
+include 'neoforge-1.21.1:render', 'neoforge-1.21.1:http', 'neoforge-1.21.1:client', 'neoforge-1.21.1:client-companion', 'neoforge-1.21.1:server', 'neoforge-1.21.1:tests'

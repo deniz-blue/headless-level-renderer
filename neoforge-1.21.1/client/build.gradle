@@ -1,10 +1,10 @@
 for (String module : ['render', 'http', 'tests']) {
-    evaluationDependsOn(":$module")
+    evaluationDependsOn(":neoforge-1.21.1:$module")
 }
 
 dependencies {
-    implementation project(':render')
-    implementation project(':http')
+    implementation project(':neoforge-1.21.1:render')
+    implementation project(':neoforge-1.21.1:http')
 }
 
 def copyClientDefaultConfigs = tasks.register('copyClientDefaultConfigs', Copy) {
@@ -29,7 +29,7 @@ neoForge {
     mods {
         headlessmc {
             for (String module : ['render', 'http', 'tests']) {
-                sourceSet project(":$module").sourceSets.main
+                sourceSet project(":neoforge-1.21.1:$module").sourceSets.main
             }
             sourceSet sourceSets.main
         }

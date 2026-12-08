@@ -1,0 +1,32 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.147' apply false
+}
+
+ext.neoForgeVersion = '21.1.249'
+ext.minecraftLibraries = ['render', 'http']
+
+subprojects {
+    apply plugin: 'net.neoforged.moddev'
+    neoForge {
+        version = parent.neoForgeVersion
+        accessTransformers = files(parent.childProjects.keySet()
+            .collect { parent.file("$it/src/main/resources/META-INF/headlessmc-${it}.cfg") }
+            .findAll { it.exists() })
+    }
+    dependencies {
+        testImplementation files(sourceSets.main.compileClasspath)
+        testRuntimeOnly files(sourceSets.main.runtimeClasspath)
+    }
+    if (name in parent.minecraftLibraries) {
+        def nestedJar = tasks.register('nestedJar', Jar) {
+            archiveClassifier = 'nested'
+            from sourceSets.main.output
+            manifest {
+                attributes 'Automatic-Module-Name': "lt.tsx.headlessmc.${project.name.replace('-', '_')}", 'Implementation-Version': project.version, 'FMLModType': 'GAMELIBRARY'
+            }
+        }
+        configurations.consumable('nestedElements') {
+            outgoing.artifact(nestedJar)
+        }
+    }
+}

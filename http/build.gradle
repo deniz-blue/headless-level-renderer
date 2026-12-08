@@ -1,5 +1,0 @@
-evaluationDependsOn(':render')
-
-dependencies {
-    api project(':render')
-}

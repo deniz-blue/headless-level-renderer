@@ -1,0 +1,5 @@
+evaluationDependsOn(':neoforge-1.21.1:render')
+
+dependencies {
+    api project(':neoforge-1.21.1:render')
+}
