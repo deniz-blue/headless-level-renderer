@@ -10,24 +10,27 @@ import net.minecraft.world.phys.Vec3;
 final class Viewpoint {
     private static final double SECTION_REACH = 14.0;
 
-    private final CameraPose pose;
-    private final LevelViewOptions options;
-    private final boolean streaming;
+    record Framing(CameraPose pose, int width, int height, LevelViewOptions options, boolean streaming) {
+    }
+
+    private final Framing framing;
     private final boolean awaitingFrame;
     private final ChunkPos centre;
     private final Frustum frustum;
 
     Viewpoint(CameraPose pose, int width, int height, LevelViewOptions options, boolean streaming, boolean awaitingFrame) {
-        this.pose = pose;
-        this.options = options;
-        this.streaming = streaming;
+        this.framing = new Framing(pose, width, height, options, streaming);
         this.awaitingFrame = awaitingFrame;
         this.centre = new ChunkPos(BlockPos.containing(pose.x(), pose.y(), pose.z()));
         this.frustum = LevelCameraRenderer.frustum(pose, options, width, height);
     }
 
+    Framing framing() {
+        return framing;
+    }
+
     CameraPose pose() {
-        return pose;
+        return framing.pose();
     }
 
     ChunkPos centre() {
@@ -35,23 +38,23 @@ final class Viewpoint {
     }
 
     int distanceInChunks() {
-        return options.distanceInChunks();
+        return framing.options().distanceInChunks();
     }
 
     int copyDistanceInChunks() {
-        return options.distanceInChunks() + 1;
+        return framing.options().distanceInChunks() + 1;
     }
 
     boolean smoothLighting() {
-        return options.smoothLighting();
+        return framing.options().smoothLighting();
     }
 
     boolean streaming() {
-        return streaming;
+        return framing.streaming();
     }
 
     boolean wantsFrames() {
-        return streaming || awaitingFrame;
+        return framing.streaming() || awaitingFrame;
     }
 
     boolean needsCopyOf(long column) {
@@ -73,7 +76,8 @@ final class Viewpoint {
     }
 
     AABB range() {
-        double reach = options.distanceInBlocks();
+        double reach = framing.options().distanceInBlocks();
+        CameraPose pose = framing.pose();
         return new AABB(pose.x() - reach, pose.y() - reach, pose.z() - reach, pose.x() + reach, pose.y() + reach, pose.z() + reach);
     }
 

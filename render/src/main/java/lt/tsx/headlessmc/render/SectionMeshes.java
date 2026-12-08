@@ -43,6 +43,8 @@ final class SectionMeshes {
 
     private final Set<Long> meshedColumns = ConcurrentHashMap.newKeySet();
     private final LongSet pending = new LongOpenHashSet();
+    private final LongSet outOfSight = new LongOpenHashSet();
+    private List<Viewpoint.Framing> outOfSightFor = List.of();
     private final Long2ObjectMap<Quaternionf> rotationShadedFor = new Long2ObjectOpenHashMap<>();
     private final Queue<QueuedSection> queue = new ConcurrentLinkedQueue<>();
     private final Map<Long, Long> unfinished = new ConcurrentHashMap<>();
@@ -87,11 +89,16 @@ final class SectionMeshes {
         if (!meshedColumns.remove(column)) return;
         rotationShadedFor.remove(column);
         pending.removeIf((long section) -> columnOf(section) == column);
+        outOfSight.removeIf((long section) -> columnOf(section) == column);
         unfinished.keySet().removeIf(section -> columnOf(section) == column);
         for (int y = copies.minSection(); y < copies.maxSection(); y++) {
             meshed.add(MeshedSection.empty(SectionPos.of(ChunkPos.getX(column), y, ChunkPos.getZ(column)), NEXT_VERSION.incrementAndGet()));
         }
         scheduleUpload();
+    }
+
+    boolean hasColumn(long column) {
+        return meshedColumns.contains(column);
     }
 
     void addColumn(long column) {
@@ -130,13 +137,21 @@ final class SectionMeshes {
 
     void queueNearest(List<Viewpoint> viewpoints) {
         List<Viewpoint> wanting = viewpoints.stream().filter(Viewpoint::wantsFrames).toList();
+        if (!wanting.isEmpty()) reconsiderOutOfSightIfFramedDifferently(wanting);
         if (!pending.isEmpty() && !wanting.isEmpty()) {
             SubLevelPlots plots = this.plots.get();
             PriorityQueue<Candidate> nearest = new PriorityQueue<>(Candidate.MESHING_ORDER.reversed());
             LongIterator keys = pending.iterator();
             while (keys.hasNext()) {
-                Candidate candidate = candidate(keys.nextLong(), wanting, plots);
-                if (candidate == null) continue;
+                long key = keys.nextLong();
+                Candidate candidate = candidate(key, wanting, plots);
+                if (candidate == null) {
+                    if (plots.at(SectionPos.of(key)) == null) {
+                        keys.remove();
+                        outOfSight.add(key);
+                    }
+                    continue;
+                }
                 nearest.add(candidate);
                 if (nearest.size() > QUEUED_SECTIONS) nearest.poll();
             }
@@ -148,6 +163,14 @@ final class SectionMeshes {
             }
         }
         startQueued();
+    }
+
+    private void reconsiderOutOfSightIfFramedDifferently(List<Viewpoint> wanting) {
+        List<Viewpoint.Framing> framings = wanting.stream().map(Viewpoint::framing).toList();
+        if (framings.equals(outOfSightFor)) return;
+        pending.addAll(outOfSight);
+        outOfSight.clear();
+        outOfSightFor = framings;
     }
 
     private Candidate candidate(long key, List<Viewpoint> wanting, SubLevelPlots plots) {
@@ -207,6 +230,7 @@ final class SectionMeshes {
     }
 
     private void mark(long section) {
+        outOfSight.remove(section);
         SectionCopies.SectionCopy copy = copies.section(SectionPos.x(section), SectionPos.y(section), SectionPos.z(section));
         if (copy != null && !copy.isAir()) {
             pending.add(section);

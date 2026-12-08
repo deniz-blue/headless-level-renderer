@@ -1,13 +1,15 @@
 package lt.tsx.headlessmc.render;
 
 import com.mojang.logging.LogUtils;
-import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import it.unimi.dsi.fastutil.longs.Long2IntLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2IntMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongArrays;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadMXBean;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -144,26 +146,49 @@ public final class LevelView implements AutoCloseable {
                 viewpoint.smoothLighting(), smooth -> new SectionMeshes(copies, this::plots, smooth, bakesPlotShade(), renderThread)
             );
         }
-        forgetColumnsOutside(viewpoints);
+        Long2IntLinkedOpenHashMap neededColumns = squaredDistancesOfColumnsNeededBy(viewpoints);
+        forgetColumnsOutside(viewpoints, neededColumns);
         copiedColumns.removeIf((long column) -> plots.at(column) == null && columns.isOutdated(column));
         copyChangedSections();
         copySubLevelPlots(viewpoints);
-        LongSet awaitedColumns = copyNewColumns(viewpoints, tickStart);
+        LongSet awaitedColumns = copyNewColumns(neededColumns, tickStart);
         markCompleteColumnsForMeshing(viewpoints);
         meshesBySmoothLighting.forEach((smooth, meshes) -> meshes.queueNearest(viewpoints.stream().filter(viewpoint -> viewpoint.smoothLighting() == smooth).toList()));
         cameras.forEach(camera -> camera.tick(awaitedColumns));
     }
 
-    private void forgetColumnsOutside(List<Viewpoint> viewpoints) {
+    private static Long2IntLinkedOpenHashMap squaredDistancesOfColumnsNeededBy(List<Viewpoint> viewpoints) {
+        Long2IntLinkedOpenHashMap squaredDistances = new Long2IntLinkedOpenHashMap();
+        squaredDistances.defaultReturnValue(Integer.MAX_VALUE);
+        for (Viewpoint viewpoint : viewpoints) {
+            ChunkPos centre = viewpoint.centre();
+            int distance = viewpoint.copyDistanceInChunks();
+            for (int x = centre.x - distance; x <= centre.x + distance; x++) {
+                for (int z = centre.z - distance; z <= centre.z + distance; z++) {
+                    long column = ChunkPos.asLong(x, z);
+                    int squared = (x - centre.x) * (x - centre.x) + (z - centre.z) * (z - centre.z);
+                    if (squared < squaredDistances.get(column)) squaredDistances.put(column, squared);
+                }
+            }
+        }
+        return squaredDistances;
+    }
+
+    private void forgetColumnsOutside(List<Viewpoint> viewpoints, Long2IntMap neededColumns) {
         copiedColumns.removeIf((long column) -> {
-            boolean outside = plots.at(column) == null && viewpoints.stream().noneMatch(viewpoint -> viewpoint.needsCopyOf(column));
+            boolean outside = plots.at(column) == null && !neededColumns.containsKey(column);
             if (outside) copies.forgetColumn(ChunkPos.getX(column), ChunkPos.getZ(column));
             return outside;
         });
-        meshesBySmoothLighting.forEach((smooth, meshes) -> meshes.forgetColumnsExcept(
-            column -> viewpoints.stream().anyMatch(viewpoint -> viewpoint.smoothLighting() == smooth && viewpoint.needsMeshOf(column))
-        ));
-        columns.forgetColumnsExcept(column -> viewpoints.stream().anyMatch(viewpoint -> viewpoint.needsCopyOf(column)));
+        meshesBySmoothLighting.forEach((smooth, meshes) -> meshes.forgetColumnsExcept(column -> anyMeshes(viewpoints, smooth, column)));
+        columns.forgetColumnsExcept(neededColumns::containsKey);
+    }
+
+    private static boolean anyMeshes(List<Viewpoint> viewpoints, boolean smoothLighting, long column) {
+        for (Viewpoint viewpoint : viewpoints) {
+            if (viewpoint.smoothLighting() == smoothLighting && viewpoint.needsMeshOf(column)) return true;
+        }
+        return false;
     }
 
     private void copyChangedSections() {
@@ -185,24 +210,14 @@ public final class LevelView implements AutoCloseable {
         }
     }
 
-    private LongSet copyNewColumns(List<Viewpoint> viewpoints, long tickStart) {
-        LongSet missing = new LongLinkedOpenHashSet();
-        for (Viewpoint viewpoint : viewpoints) {
-            ChunkPos centre = viewpoint.centre();
-            int distance = viewpoint.copyDistanceInChunks();
-            for (int x = centre.x - distance; x <= centre.x + distance; x++) {
-                for (int z = centre.z - distance; z <= centre.z + distance; z++) {
-                    long column = ChunkPos.asLong(x, z);
-                    if (!copiedColumns.contains(column)) missing.add(column);
-                }
-            }
-        }
-        List<ChunkPos> nearestFirst = new ArrayList<>(missing.size());
-        for (long column : missing) nearestFirst.add(new ChunkPos(column));
-        nearestFirst.sort(Comparator.comparingInt(column -> viewpoints.stream().mapToInt(viewpoint -> column.distanceSquared(viewpoint.centre())).min().orElse(0)));
+    private LongSet copyNewColumns(Long2IntMap neededColumns, long tickStart) {
+        LongArrayList missing = new LongArrayList();
+        for (long column : neededColumns.keySet()) if (!copiedColumns.contains(column)) missing.add(column);
+        LongArrays.mergeSort(missing.elements(), 0, missing.size(), (first, second) -> Integer.compare(neededColumns.get(first), neededColumns.get(second)));
         LongSet awaited = new LongOpenHashSet();
         boolean outOfTime = false;
-        for (ChunkPos column : nearestFirst) {
+        for (long key : missing) {
+            ChunkPos column = new ChunkPos(key);
             outOfTime = outOfTime || System.nanoTime() - tickStart > COPY_BUDGET_NANOS_PER_TICK;
             if (outOfTime) {
                 awaited.add(column.toLong());
@@ -225,7 +240,8 @@ public final class LevelView implements AutoCloseable {
             int distance = viewpoint.distanceInChunks();
             for (int x = centre.x - distance; x <= centre.x + distance; x++) {
                 for (int z = centre.z - distance; z <= centre.z + distance; z++) {
-                    if (neighbourhoodCopied(x, z)) meshes.addColumn(ChunkPos.asLong(x, z));
+                    long column = ChunkPos.asLong(x, z);
+                    if (!meshes.hasColumn(column) && neighbourhoodCopied(x, z)) meshes.addColumn(column);
                 }
             }
         }
