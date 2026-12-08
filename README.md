@@ -1,29 +1,22 @@
 # HeadlessMC
 
-Pictures and live frames of Minecraft worlds. NeoForge 1.21.1.
+Pictures and live frames of Minecraft worlds.
 
-- dedicated server: any of its levels
-- windowless client: the server it has joined
-- companion jar: the server a normal client is on
+| | NeoForge 1.21.1 | Fabric 26.3 |
+| --- | --- | --- |
+| dedicated server: any of its levels | yes | yes |
+| windowless client: the server it has joined | yes | no |
+| companion jar: the server a normal client is on | yes | no |
 
 ## Modules
 
-No Minecraft or loader class in the root modules.
+No Minecraft or loader class in the root modules. Everything that touches the game is under `neoforge-1.21.1/` or `fabric-26.3/`.
 
 | root module | holds |
 | --- | --- |
 | `api` | `LevelView`, `LevelCamera`, `RenderedFrame`, `ViewableLevels` and their values |
 | `http` | HTTP endpoint, on `api` only |
 | `install` | vanilla Minecraft downloader |
-
-| `neoforge-1.21.1` module | holds |
-| --- | --- |
-| `render` | level views, cameras, frames |
-| `client-levels` | the joined server as a `ViewableLevels` |
-| `server` | dedicated server mod |
-| `client` | windowless client mod |
-| `client-companion` | mod jar for a windowed client |
-| `tests` | GameTests, client checks, stream measurement |
 
 ## API
 
@@ -45,7 +38,7 @@ LevelView.isClosed() -> boolean
 LevelView.close()
 ```
 
-- `LevelViews` is in `render`; it takes a `ServerLevel` or a `ClientLevel`; open it on that level's thread
+- `LevelViews` is in each version's `render`; it takes a `ServerLevel`, on NeoForge 1.21.1 also a `ClientLevel`; open it on that level's thread
 - its cameras share the copied chunk sections and their meshes
 - on a server it loads and generates no chunk
   - chunks out of memory are read from disk
@@ -86,6 +79,7 @@ RenderedFrame.width() -> int
 RenderedFrame.height() -> int
 RenderedFrame.pixels() -> Image
 Image(int width, int height, byte[] rgba)
+Image.opaqueFromBottomUpRows(int width, int height, ByteBuffer rgba) -> Image
 CameraPose(double x, double y, double z, float yaw, float pitch)
 LevelViewOptions(float brightness, float fieldOfView, int distanceInChunks, boolean smoothLighting)
 LevelViewOptions.DEFAULT -> LevelViewOptions
@@ -93,7 +87,7 @@ FrameStatistics(int framesDrawn, int framesDropped, double drawMillisAverage, do
     int gameTicks, double tickMillisAverage, double tickMillisMax,
     double tickCpuMillisAverage, double tickCpuMillisMax)
 PngEncoding.encode(Image) -> byte[]
-LevelViews.setClientLoopFollowsStreams(boolean)
+LevelViews.setClientLoopFollowsStreams(boolean)    // NeoForge 1.21.1
 ```
 
 - `Image`: RGBA, top row first, opaque
@@ -104,7 +98,7 @@ LevelViews.setClientLoopFollowsStreams(boolean)
 
 ### ViewableLevels
 
-What a game hands to `HttpEndpoint.start(int port, Path folder, ViewableLevels)`.
+What a version's modules hand to `HttpEndpoint.start(int port, Path folder, ViewableLevels)`.
 
 ```
 ViewableLevels.ids() -> List<String>
@@ -113,6 +107,7 @@ ViewableLevel.id() -> String
 ViewableLevel.levelThread() -> Executor
 ViewableLevel.openView() -> LevelView
 ViewableLevel.playerEyes() -> Optional<CameraPose>
+HttpEndpoint.startOnDedicatedServer(Path folder, ViewableLevels) -> HttpEndpoint
 HttpEndpoint.stopWhenProcessExits()
 ```
 
@@ -191,9 +186,19 @@ Answers `image/png`, with `X-Image-Size: WIDTHxHEIGHT`.
 | 404 | no such session, or none yet |
 | 500 | the picture failed, stack trace in the game log |
 
-## Running
+## NeoForge 1.21.1
 
-Drawing on a server or a windowless client needs Linux with Mesa EGL.
+- Java 21
+- drawing on a server or a windowless client needs Linux with Mesa EGL
+
+| module | holds |
+| --- | --- |
+| `render` | level views, cameras, frames |
+| `client-levels` | the joined server as a `ViewableLevels` |
+| `server` | dedicated server mod |
+| `client` | windowless client mod |
+| `client-companion` | mod jar for a windowed client |
+| `tests` | GameTests, client checks, stream measurement |
 
 ### Server
 
@@ -220,10 +225,8 @@ Drawing on a server or a windowless client needs Linux with Mesa EGL.
 
 - `./gradlew :neoforge-1.21.1:client-companion:runClient` for a development client
 
-## Checks
+### Checks
 
-- `./gradlew build`: unit tests
-  - `-Poffline=true` skips the one download from Mojang
 - GameTests
   - `./gradlew build :neoforge-1.21.1:server:createServerLaunchScript :neoforge-1.21.1:server:prepareServerRun`
   - `neoforge-1.21.1/server/build/moddev/runServer.sh`, then `/test runall` on its console
@@ -236,3 +239,32 @@ Drawing on a server or a windowless client needs Linux with Mesa EGL.
   - `-Dheadlessmc.measureViewSeconds=N`, on a server or a windowless client
   - streams 854x480 at 30 frames per second, circling spawn, and logs `FrameStatistics` each second
   - frames at seconds 5, 15 and 30 go to `level-pictures/view-measurement`
+
+## Fabric 26.3
+
+- Java 25
+- drawing on a server needs Linux with Mesa EGL, through SDL's offscreen video driver
+- the server needs `-Dfabric.disableEnvironmentStrip=true`, so that the client classes load
+- mods' assets are drawn
+- unlike 1.21.1
+  - the sun, moon and stars are drawn
+  - no particles
+- not drawn
+  - players, on a server
+  - display entities
+  - structure and test block outlines
+
+| module | holds |
+| --- | --- |
+| `render` | level views, cameras, frames |
+| `server` | dedicated server mod |
+
+### Server
+
+- `./gradlew :fabric-26.3:server:runServer`, game folder `fabric-26.3/server/run`
+- the run sets the property and adds the client's libraries
+
+## Checks
+
+- `./gradlew build`: both versions and the unit tests
+  - `-Poffline=true` skips the one download from Mojang
