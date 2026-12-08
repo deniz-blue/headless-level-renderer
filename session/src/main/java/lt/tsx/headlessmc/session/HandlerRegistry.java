@@ -7,7 +7,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
-import lt.tsx.headlessmc.api.Action;
 import lt.tsx.headlessmc.api.Event;
 import lt.tsx.headlessmc.api.Key;
 import lt.tsx.headlessmc.api.Registered;
@@ -20,14 +19,8 @@ public final class HandlerRegistry implements Registry {
         }
     }
 
-    private final Map<Class<?>, List<Entry<ActionHandler<?, ?>>>> actions = new ConcurrentHashMap<>();
     private final Map<Class<?>, List<Entry<ReadHandler<?, ?>>>> keys = new ConcurrentHashMap<>();
     private final Map<Class<?>, List<Entry<EventSource<?>>>> events = new ConcurrentHashMap<>();
-
-    @Override
-    public <A extends Action<R>, R> void onAction(Class<A> action, Class<?> requiredUnwrap, ActionHandler<A, R> handler) {
-        add(actions, action, new Entry<>(requiredUnwrap, handler));
-    }
 
     @Override
     public <K extends Key<V>, V> void onRead(Class<K> key, Class<?> requiredUnwrap, ReadHandler<K, V> handler) {
@@ -37,11 +30,6 @@ public final class HandlerRegistry implements Registry {
     @Override
     public <E extends Event> void publishes(Class<E> event, Class<?> requiredUnwrap, EventSource<E> source) {
         add(events, event, new Entry<>(requiredUnwrap, source));
-    }
-
-    @SuppressWarnings("unchecked")
-    <A extends Action<R>, R> Optional<ActionHandler<A, R>> actionHandler(Class<?> action, Set<Class<?>> unwrapTypes) {
-        return find(actions, action, unwrapTypes).map(handler -> (ActionHandler<A, R>) handler);
     }
 
     @SuppressWarnings("unchecked")
@@ -56,7 +44,6 @@ public final class HandlerRegistry implements Registry {
 
     public Registered registeredFor(Set<Class<?>> unwrapTypes) {
         return new Registered(
-            supported(actions, unwrapTypes).stream().map(HandlerRegistry::<Action<?>>typed).collect(Collectors.toSet()),
             supported(keys, unwrapTypes).stream().map(HandlerRegistry::<Key<?>>typed).collect(Collectors.toSet()),
             supported(events, unwrapTypes).stream().map(HandlerRegistry::<Event>typed).collect(Collectors.toSet())
         );
@@ -64,7 +51,6 @@ public final class HandlerRegistry implements Registry {
 
     public Registered all() {
         return new Registered(
-            actions.keySet().stream().map(HandlerRegistry::<Action<?>>typed).collect(Collectors.toSet()),
             keys.keySet().stream().map(HandlerRegistry::<Key<?>>typed).collect(Collectors.toSet()),
             events.keySet().stream().map(HandlerRegistry::<Event>typed).collect(Collectors.toSet())
         );

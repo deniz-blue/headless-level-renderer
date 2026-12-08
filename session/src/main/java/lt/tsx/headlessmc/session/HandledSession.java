@@ -13,11 +13,9 @@ import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import lt.tsx.headlessmc.api.Action;
 import lt.tsx.headlessmc.api.Event;
 import lt.tsx.headlessmc.api.Key;
 import lt.tsx.headlessmc.api.Registered;
-import lt.tsx.headlessmc.api.Registry.ActionHandler;
 import lt.tsx.headlessmc.api.Registry.EventSource;
 import lt.tsx.headlessmc.api.Registry.ReadHandler;
 import lt.tsx.headlessmc.api.Session;
@@ -47,14 +45,6 @@ public class HandledSession implements Session {
     @Override
     public final String name() {
         return name;
-    }
-
-    @Override
-    public final <R> CompletionStage<R> perform(Action<R> action) {
-        if (closed) return CompletableFuture.failedFuture(closedFailure());
-        ActionHandler<Action<R>, R> handler = handlers.<Action<R>, R>actionHandler(action.getClass(), unwraps.keySet()).orElse(null);
-        if (handler == null) return CompletableFuture.failedFuture(unsupported(action.getClass()));
-        return onGame(() -> handler.perform(this, action));
     }
 
     @Override
@@ -130,7 +120,7 @@ public class HandledSession implements Session {
     }
 
     private static String describe(Registered registered) {
-        return List.of(registered.actions(), registered.keys(), registered.events()).stream()
+        return List.of(registered.keys(), registered.events()).stream()
             .flatMap(Set::stream).map(Class::getSimpleName).sorted().toList().toString();
     }
 

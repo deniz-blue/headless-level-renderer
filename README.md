@@ -5,14 +5,14 @@ NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a w
 ## Modules
 
 - `api`: interfaces and value records, no Minecraft imports
-  - `Session`: `name()`, `perform(Action<R>) -> CompletionStage<R>`, `read(Key<V>) -> V`, `subscribe(Class<E>, listener) -> Subscription`, `unwrap(Class<T>) -> Optional<T>`, `registered() -> Registered`
-  - `Action<R>`, `Key<V>`, `Event`: open marker interfaces
-  - `Registered(actions, keys, events)`; `Subscription.close()`
-  - `Registry`: `onAction`, `onRead`, `publishes`, each with the type a session must unwrap to support it
+  - `Session`: `name()`, `read(Key<V>) -> V`, `subscribe(Class<E>, listener) -> Subscription`, `unwrap(Class<T>) -> Optional<T>`, `registered() -> Registered`
+  - `Key<V>`, `Event`: open marker interfaces
+  - `Registered(keys, events)`; `Subscription.close()`
+  - `Registry`: `onRead`, `publishes`, each with the type a session must unwrap to support it
   - `Extension`: `register(Registry)`, found with `ServiceLoader`
   - `Image(width, height, rgba)`; `@Description` on records and record components for route text; `@Default("value")` on record components, the value a request that leaves the component out gets
 - `session`: `HandledSession`, the base of both adapters' sessions; `HandlerRegistry`; `Extensions.discover(adapterClass)`, which loads `Extension`s from the module layer of `adapterClass`
-- `http`: the HTTP endpoint and the routes generated from registered actions, keys and events
+- `http`: the HTTP endpoint and the routes generated from registered keys and events
 - `render`: key `Picture(camera?, width, height, options?)` -> `Image`; no camera means the session player's eyes
   - width and height 1..4096, default 854x480
   - `Camera(x, y, z, yaw, pitch)`: eye position; yaw 0 looks south along +z, 90 west along -x; pitch -90 looks straight up, 90 straight down
@@ -88,15 +88,14 @@ NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a w
 
 ## Contract
 
-- `perform`, `read`, `subscribe`, `unwrap` and `registered` may be called from any thread
+- `read`, `subscribe`, `unwrap` and `registered` may be called from any thread
 - Handlers and event sources run on the session's game thread: the server thread for levels, the client main thread on the client
-- `perform` completes on the game thread or the network thread; on the client, its netty thread
-  - a session that does not support the action, or is closed, fails the stage with `UnsupportedOperationException` or `IllegalStateException`; `read` and `subscribe` throw them
+- a session that does not support the key or event, or is closed, makes `read` and `subscribe` throw `UnsupportedOperationException` or `IllegalStateException`
 - `read` blocks until the value is ready
   - on the game thread it throws `IllegalStateException`
   - `Picture` is a view that draws one frame once every section in sight is copied, meshed and uploaded; copying starts at the end of the first server tick, or client tick on a client, after `read` was called
   - closing the session fails reads that are waiting
-- `subscribe` starts the event's source on first use; a `perform` called after `subscribe` returns is seen by it
+- `subscribe` starts the event's source on first use
 - Listeners run on the session's network thread, one at a time, in packet arrival order; they must not block or call `read`; a listener that throws is logged and the rest still run
 - Objects from `unwrap`, such as `LocalPlayer` and `ServerLevel`, are only safe to use on the game thread
 - Sessions
@@ -107,14 +106,13 @@ NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a w
 
 - `http://127.0.0.1:PORT/`, port from `-Dheadlessmc.http.port`; the server defaults to 25613, the windowless client starts no endpoint without it, the companion picks a free port
 - Every request needs `Authorization: Bearer TOKEN`; the token is in `http-token` in the server or client game folder, created with mode 0600 on first start
-- A non-local `Origin` gets 403, a missing or wrong token 401, an unknown path 404, a wrong method 405 with `Allow`, a body over 1 MiB or not one JSON object 400
+- A non-local `Origin` gets 403, a missing or wrong token 401, an unknown path 404, a method other than `GET` 405 with `Allow`, a bad parameter 400
 - A failed request answers `{"error": "one plain line"}` with its status; failures other than bad arguments log their stack trace in the game log
 - Requests name their session with `session`; it may be left out while one session exists
 
 ### Generated routes
 
-- `GET /`: `{sessions: [{name, actions, reads, events}], routes: [{method, path, description, query | body}]}`
-- `POST /ACTION`: one per registered action, by snake case name; body the record's components as JSON plus `session`; answers `{"done": true}`
+- `GET /`: `{sessions: [{name, reads, events}], routes: [{method, path, description, query}]}`
 - `GET /KEY`: one per registered key, by snake case name; the record's components as query parameters, nested records flattened to their leaves: `GET /picture?x=&y=&z=&yaw=&pitch=[&width=&height=&brightness=&fieldOfView=&distanceInChunks=&smoothLighting=]` answers `image/png`, its size in `X-Image-Size`
   - without `x`, `y`, `z`, `yaw` and `pitch` the picture is from the session player's eyes
   - `width`, `height` and the options take the defaults of `@Default`

@@ -14,7 +14,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import lt.tsx.headlessmc.api.Action;
 import lt.tsx.headlessmc.api.Event;
 import lt.tsx.headlessmc.api.Key;
 import lt.tsx.headlessmc.api.Subscription;
@@ -22,7 +21,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class HandledSessionTest {
-    record Echo(String text) implements Action<String> {
+    record ThreadName() implements Key<String> {
     }
 
     record Count() implements Key<Integer> {
@@ -34,7 +33,7 @@ class HandledSessionTest {
     record Ping(int number) implements Event {
     }
 
-    record Unregistered() implements Action<Void> {
+    record Unregistered() implements Key<Void> {
     }
 
     static final class Engine {
@@ -45,7 +44,7 @@ class HandledSessionTest {
 
     private HandlerRegistry registry() {
         HandlerRegistry registry = new HandlerRegistry();
-        registry.onAction(Echo.class, Engine.class, (session, echo) -> CompletableFuture.completedFuture(Thread.currentThread().getName() + ":" + echo.text()));
+        registry.onRead(ThreadName.class, Engine.class, (session, key) -> CompletableFuture.completedFuture(Thread.currentThread().getName()));
         registry.onRead(Count.class, Engine.class, (session, key) -> CompletableFuture.completedFuture(3));
         registry.onRead(NeverAnswered.class, Engine.class, (session, key) -> new CompletableFuture<>());
         registry.publishes(Ping.class, Engine.class, (session, publish) -> {
@@ -68,8 +67,8 @@ class HandledSessionTest {
     }
 
     @Test
-    void actionsRunOnTheGameThread() throws Exception {
-        assertEquals("test game thread:hi", new TestSession(Set.of(Engine.class)).perform(new Echo("hi")).toCompletableFuture().get(5, TimeUnit.SECONDS));
+    void readsRunOnTheGameThread() {
+        assertEquals("test game thread", new TestSession(Set.of(Engine.class)).read(new ThreadName()));
     }
 
     @Test
@@ -85,21 +84,17 @@ class HandledSessionTest {
     }
 
     @Test
-    void sessionWithoutTheRequiredObjectDoesNotSupportTheAction() {
+    void sessionWithoutTheRequiredObjectDoesNotSupportTheKey() {
         TestSession session = new TestSession(Set.of());
-        assertTrue(session.registered().actions().isEmpty());
-        ExecutionException failure = assertThrows(ExecutionException.class, () -> session.perform(new Echo("hi")).toCompletableFuture().get(5, TimeUnit.SECONDS));
-        assertTrue(failure.getCause() instanceof UnsupportedOperationException);
-        ExecutionException unregistered = assertThrows(ExecutionException.class,
-            () -> new TestSession(Set.of(Engine.class)).perform(new Unregistered()).toCompletableFuture().get(5, TimeUnit.SECONDS));
-        assertTrue(unregistered.getCause() instanceof UnsupportedOperationException);
+        assertTrue(session.registered().keys().isEmpty());
+        assertThrows(UnsupportedOperationException.class, () -> session.read(new Count()));
+        assertThrows(UnsupportedOperationException.class, () -> new TestSession(Set.of(Engine.class)).read(new Unregistered()));
     }
 
     @Test
     void registeredListsWhatTheSessionSupports() {
         TestSession session = new TestSession(Set.of(Engine.class));
-        assertEquals(Set.of(Echo.class), session.registered().actions());
-        assertEquals(Set.of(Count.class, NeverAnswered.class), session.registered().keys());
+        assertEquals(Set.of(ThreadName.class, Count.class, NeverAnswered.class), session.registered().keys());
         assertEquals(Set.of(Ping.class), session.registered().events());
     }
 
@@ -109,7 +104,7 @@ class HandledSessionTest {
         List<Integer> received = new CopyOnWriteArrayList<>();
         Subscription subscription = session.subscribe(Ping.class, ping -> received.add(ping.number()));
         session.subscribe(Ping.class, ping -> received.add(-ping.number()));
-        session.perform(new Echo("after start")).toCompletableFuture().get(5, TimeUnit.SECONDS);
+        game.submit(() -> { }).get(5, TimeUnit.SECONDS);
         assertEquals(1, publishers.size());
         publishers.getFirst().accept(new Ping(1));
         subscription.close();
@@ -128,6 +123,6 @@ class HandledSessionTest {
         session.close();
         ExecutionException failure = assertThrows(ExecutionException.class, () -> pending.get(5, TimeUnit.SECONDS));
         assertTrue(failure.getCause() instanceof IllegalStateException);
-        assertThrows(ExecutionException.class, () -> session.perform(new Echo("late")).toCompletableFuture().get(5, TimeUnit.SECONDS));
+        assertThrows(IllegalStateException.class, () -> session.read(new Count()));
     }
 }

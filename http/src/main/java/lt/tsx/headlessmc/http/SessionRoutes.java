@@ -1,7 +1,6 @@
 package lt.tsx.headlessmc.http;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.ArrayList;
@@ -18,7 +17,6 @@ import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import lt.tsx.headlessmc.api.Action;
 import lt.tsx.headlessmc.api.Default;
 import lt.tsx.headlessmc.api.Description;
 import lt.tsx.headlessmc.api.Event;
@@ -45,6 +43,9 @@ public final class SessionRoutes {
         }
     }
 
+    private record NoParameters() {
+    }
+
     private final SessionDirectory sessions;
     private final Registered registered;
     private final Map<Session, EventRing<String>> events = Collections.synchronizedMap(new WeakHashMap<>());
@@ -55,18 +56,15 @@ public final class SessionRoutes {
         this.registered = registered;
     }
 
-    public List<Route> routes(List<Route> adapterRoutes) {
-        List<Route> routes = new ArrayList<>(adapterRoutes);
-        for (Class<? extends Action<?>> action : sorted(registered.actions())) {
-            routes.add(Route.post(snakeCase(action.getSimpleName()), description(action), withSession(RecordJson.recordSchema(action)), request -> perform(action, request)));
-        }
+    public List<Route> routes() {
+        List<Route> routes = new ArrayList<>();
         for (Class<? extends Key<?>> key : sorted(registered.keys())) {
-            routes.add(Route.get(snakeCase(key.getSimpleName()), description(key), withSession(QueryRecord.schema(key)), request -> read(key, request)));
+            routes.add(Route.get(snakeCase(key.getSimpleName()), description(key), withSession(QueryRecord.schema(key)), query -> read(key, query)));
         }
         routes.add(Route.get("events", description(EventsQuery.class), withSession(QueryRecord.schema(EventsQuery.class)), this::readEvents));
         List<Route> listed = new ArrayList<>(routes);
-        Route index = Route.get("", "The routes, with their parameters, and every session with the actions, reads and events it supports.", InputSchema.object().build(),
-            request -> CompletableFuture.completedFuture(Response.json(index(listed))));
+        Route index = Route.get("", "The routes, with their parameters, and every session with the reads and events it supports.", RecordJson.recordSchema(NoParameters.class),
+            query -> CompletableFuture.completedFuture(Response.json(index(listed))));
         listed.add(index);
         routes.add(index);
         return routes;
@@ -97,22 +95,15 @@ public final class SessionRoutes {
         return session;
     }
 
-    private CompletableFuture<Response> perform(Class<? extends Action<?>> type, Request request) {
-        JsonObject body = request.body().deepCopy();
-        Session session = session(sessionNamed(body.remove(SESSION_PARAMETER)));
-        Action<?> action = (Action<?>) RecordJson.recordFromJson(body, type);
-        return session.perform(action).toCompletableFuture().thenApply(SessionRoutes::response);
-    }
-
-    private CompletableFuture<Response> read(Class<? extends Key<?>> type, Request request) {
-        Map<String, String> query = new HashMap<>(request.query());
+    private CompletableFuture<Response> read(Class<? extends Key<?>> type, Map<String, String> parameters) {
+        Map<String, String> query = new HashMap<>(parameters);
         Session session = session(Optional.ofNullable(query.remove(SESSION_PARAMETER)));
         Key<?> key = (Key<?>) RecordJson.recordFromJson(QueryRecord.toJson(type, query), type);
         return CompletableFuture.supplyAsync(() -> response(session.read(key)), reads);
     }
 
-    private CompletableFuture<Response> readEvents(Request request) {
-        Map<String, String> query = new HashMap<>(request.query());
+    private CompletableFuture<Response> readEvents(Map<String, String> requested) {
+        Map<String, String> query = new HashMap<>(requested);
         Session session = session(Optional.ofNullable(query.remove(SESSION_PARAMETER)));
         EventsQuery parameters = (EventsQuery) RecordJson.recordFromJson(QueryRecord.toJson(EventsQuery.class, query), EventsQuery.class);
         Set<String> types = parameters.types().map(list -> Set.of(list.split(","))).orElse(Set.of());
@@ -129,19 +120,8 @@ public final class SessionRoutes {
         return CompletableFuture.completedFuture(Response.json(result));
     }
 
-    private static Optional<String> sessionNamed(JsonElement name) {
-        if (name == null || name.isJsonNull()) return Optional.empty();
-        if (!name.isJsonPrimitive() || !name.getAsJsonPrimitive().isString()) throw new RequestFailure(SESSION_PARAMETER + " must be a string");
-        return Optional.of(name.getAsString());
-    }
-
     private static Response response(Object value) {
         if (value instanceof Image image) return Response.png(PngEncoding.encode(image), image.width() + "x" + image.height());
-        if (value == null) {
-            JsonObject done = new JsonObject();
-            done.addProperty("done", true);
-            return Response.json(done);
-        }
         return Response.json(RecordJson.toJson(value));
     }
 
@@ -151,7 +131,6 @@ public final class SessionRoutes {
             Registered supported = sessions.find(name).orElseThrow().registered();
             JsonObject entry = new JsonObject();
             entry.addProperty("name", name);
-            entry.add("actions", RecordJson.toJson(sorted(supported.actions()).stream().map(type -> snakeCase(type.getSimpleName())).toList()));
             entry.add("reads", RecordJson.toJson(sorted(supported.keys()).stream().map(type -> snakeCase(type.getSimpleName())).toList()));
             entry.add("events", RecordJson.toJson(sorted(supported.events()).stream().map(Class::getSimpleName).toList()));
             list.add(entry);
@@ -188,7 +167,7 @@ public final class SessionRoutes {
     }
 
     private static JsonObject sessionSchema() {
-        return InputSchema.string("session name, as GET / lists them; may be left out while there is only one session");
+        return RecordJson.schema(String.class, "session name, as GET / lists them; may be left out while there is only one session");
     }
 
     private static String description(Class<?> type) {

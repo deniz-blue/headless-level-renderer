@@ -48,7 +48,7 @@ public final class HeadlessMcServer {
     private static HttpEndpoint startHttp(MinecraftServer server) {
         int port = Integer.getInteger(HttpEndpoint.PORT_PROPERTY, DEFAULT_HTTP_PORT);
         Path folder = server.getServerDirectory().toAbsolutePath();
-        List<Route> routes = new SessionRoutes(new ServerSessions(server), handlers().all()).routes(List.of());
+        List<Route> routes = new SessionRoutes(new ServerSessions(server), handlers().all()).routes();
         try {
             HttpEndpoint endpoint = HttpEndpoint.start(port, folder, routes);
             LOGGER.info("HTTP endpoint at http://127.0.0.1:{}/, bearer token in {}", endpoint.port(), folder.resolve(HttpEndpoint.TOKEN_FILE));

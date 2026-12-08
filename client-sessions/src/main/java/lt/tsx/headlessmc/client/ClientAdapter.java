@@ -48,7 +48,7 @@ public final class ClientAdapter {
     }
 
     public HttpEndpoint startHttp(int port, Path gameDirectory) throws IOException {
-        HttpEndpoint endpoint = HttpEndpoint.start(port, gameDirectory, new SessionRoutes(new ClientSessions(), handlers.all()).routes(List.of()));
+        HttpEndpoint endpoint = HttpEndpoint.start(port, gameDirectory, new SessionRoutes(new ClientSessions(), handlers.all()).routes());
         Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().name("HTTP endpoint shutdown").unstarted(endpoint::stop));
         LOGGER.info("HTTP endpoint at http://127.0.0.1:{}/, bearer token in {}", endpoint.port(), gameDirectory.resolve(HttpEndpoint.TOKEN_FILE));
         return endpoint;

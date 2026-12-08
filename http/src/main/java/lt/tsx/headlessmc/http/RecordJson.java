@@ -11,7 +11,6 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
-import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +33,6 @@ public final class RecordJson {
             case Boolean bool -> new JsonPrimitive(bool);
             case Enum<?> constant -> new JsonPrimitive(constant.name());
             case UUID uuid -> new JsonPrimitive(uuid.toString());
-            case byte[] bytes -> new JsonPrimitive(Base64.getEncoder().encodeToString(bytes));
             case Optional<?> optional -> toJson(optional.orElse(null));
             case Collection<?> collection -> {
                 JsonArray array = new JsonArray();
@@ -89,18 +87,6 @@ public final class RecordJson {
             }
         }
         if (raw == UUID.class) return UUID.fromString(primitive(json, raw).getAsString());
-        if (raw == byte[].class) {
-            try {
-                return Base64.getDecoder().decode(primitive(json, raw).getAsString());
-            } catch (IllegalArgumentException e) {
-                throw new RequestFailure(json + " is not base64");
-            }
-        }
-        if (raw == JsonObject.class) {
-            if (!json.isJsonObject()) throw new RequestFailure(json + " is not a JSON object");
-            return json.getAsJsonObject();
-        }
-        if (raw == JsonElement.class) return json;
         if (raw == Optional.class) return Optional.of(fromJson(json, typeArgument(type)));
         if (raw.isRecord()) return recordFromJson(json, raw);
         throw new RequestFailure("arguments cannot hold a " + raw.getSimpleName());
@@ -141,10 +127,7 @@ public final class RecordJson {
         Class<?> raw = rawClass(type);
         JsonObject schema = new JsonObject();
         if (raw == String.class || raw == UUID.class) schema.addProperty("type", "string");
-        else if (raw == byte[].class) {
-            schema.addProperty("type", "string");
-            schema.addProperty("contentEncoding", "base64");
-        } else if (raw == int.class || raw == Integer.class || raw == long.class || raw == Long.class) schema.addProperty("type", "integer");
+        else if (raw == int.class || raw == Integer.class || raw == long.class || raw == Long.class) schema.addProperty("type", "integer");
         else if (raw == double.class || raw == Double.class || raw == float.class || raw == Float.class) schema.addProperty("type", "number");
         else if (raw == boolean.class || raw == Boolean.class) schema.addProperty("type", "boolean");
         else if (raw.isEnum()) {
@@ -152,8 +135,7 @@ public final class RecordJson {
             JsonArray values = new JsonArray();
             for (Object constant : raw.getEnumConstants()) values.add(((Enum<?>) constant).name());
             schema.add("enum", values);
-        } else if (raw == JsonObject.class) schema.addProperty("type", "object");
-        else if (raw == Optional.class) return schema(typeArgument(type), description);
+        } else if (raw == Optional.class) return schema(typeArgument(type), description);
         else if (raw.isRecord()) schema = recordSchema(raw);
         if (description == null && raw.getAnnotation(Description.class) != null) description = raw.getAnnotation(Description.class).value();
         if (description != null) schema.addProperty("description", description);
