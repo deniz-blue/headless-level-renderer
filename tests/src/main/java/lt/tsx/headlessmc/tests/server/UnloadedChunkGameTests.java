@@ -2,12 +2,10 @@ package lt.tsx.headlessmc.tests.server;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
-import lt.tsx.headlessmc.api.Image;
 import lt.tsx.headlessmc.render.CameraPose;
-import lt.tsx.headlessmc.render.Picture;
+import lt.tsx.headlessmc.render.Image;
 import lt.tsx.headlessmc.server.HeadlessMcServer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -35,7 +33,7 @@ public final class UnloadedChunkGameTests {
         ServerLevel level = helper.getLevel();
         AtomicReference<CompletableFuture<Image>> image = new AtomicReference<>();
         helper.startSequence()
-            .thenExecute(() -> image.set(GameTestSupport.pictureOf(level, lookingDown(NEVER_VISITED))))
+            .thenExecute(() -> image.set(GameTestSupport.pictureOf(level, lookingDown(NEVER_VISITED), WIDTH, HEIGHT)))
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, image.get(), "picture of never generated chunks"))
             .thenIdle(40)
             .thenExecute(() -> {
@@ -58,7 +56,7 @@ public final class UnloadedChunkGameTests {
             .thenIdle(20)
             .thenExecute(() -> {
                 level.setDayTime(NOON);
-                loaded.set(GameTestSupport.pictureOf(level, lookingDown(SAVED_PLATFORM)));
+                loaded.set(GameTestSupport.pictureOf(level, lookingDown(SAVED_PLATFORM), WIDTH, HEIGHT));
             })
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, loaded.get(), "picture of the loaded chunk"))
             .thenExecute(() -> level.setChunkForced(chunk.x, chunk.z, false))
@@ -66,7 +64,7 @@ public final class UnloadedChunkGameTests {
             .thenIdle(40)
             .thenExecute(() -> {
                 level.setDayTime(NOON);
-                saved.set(GameTestSupport.pictureOf(level, lookingDown(SAVED_PLATFORM)));
+                saved.set(GameTestSupport.pictureOf(level, lookingDown(SAVED_PLATFORM), WIDTH, HEIGHT));
             })
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, saved.get(), "picture of the saved chunk"))
             .thenExecute(() -> {
@@ -89,9 +87,8 @@ public final class UnloadedChunkGameTests {
         level.addFreshEntity(stand);
     }
 
-    private static Picture lookingDown(BlockPos floor) {
-        CameraPose camera = new CameraPose(floor.getX() + 0.5, floor.getY() + 6, floor.getZ() + 0.5, 0.0F, 90.0F);
-        return new Picture(Optional.of(camera), WIDTH, HEIGHT, Optional.empty());
+    private static CameraPose lookingDown(BlockPos floor) {
+        return new CameraPose(floor.getX() + 0.5, floor.getY() + 6, floor.getZ() + 0.5, 0.0F, 90.0F);
     }
 
     private static void assertNotLoaded(GameTestHelper helper, ChunkPos chunk) {

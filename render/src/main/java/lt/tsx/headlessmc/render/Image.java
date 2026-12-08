@@ -1,4 +1,4 @@
-package lt.tsx.headlessmc.api;
+package lt.tsx.headlessmc.render;
 
 public record Image(int width, int height, byte[] rgba) {
     public Image {

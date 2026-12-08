@@ -1,10 +1,12 @@
 package lt.tsx.headlessmc.tests;
 
-import lt.tsx.headlessmc.api.Session;
+import java.util.concurrent.CompletableFuture;
+import lt.tsx.headlessmc.render.CameraPose;
+import net.minecraft.world.level.Level;
 
 public record ContractCheck(String name, Body body) {
     @FunctionalInterface
     public interface Body {
-        void run(Session session);
+        CompletableFuture<Void> run(Level level, CameraPose eyes);
     }
 }

@@ -1,14 +1,10 @@
 package lt.tsx.headlessmc.render;
 
-import lt.tsx.headlessmc.api.Default;
-import lt.tsx.headlessmc.api.Description;
-
-@Description("How a picture or view is drawn; Minecraft's own video settings of the same names")
 public record LevelViewOptions(
-    @Description("Brightness, 0 (Moody) to 1 (Bright)") @Default("1") float brightness,
-    @Description("Vertical field of view in degrees, 30..110") @Default("70") float fieldOfView,
-    @Description("Chunks drawn around the camera, 2..32") @Default("6") int distanceInChunks,
-    @Description("Smooth lighting") @Default("true") boolean smoothLighting
+    float brightness,
+    float fieldOfView,
+    int distanceInChunks,
+    boolean smoothLighting
 ) {
     public static final LevelViewOptions DEFAULT = new LevelViewOptions(1.0F, 70.0F, 6, true);
 

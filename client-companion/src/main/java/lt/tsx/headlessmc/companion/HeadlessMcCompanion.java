@@ -2,7 +2,7 @@ package lt.tsx.headlessmc.companion;
 
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
-import lt.tsx.headlessmc.client.ClientAdapter;
+import lt.tsx.headlessmc.http.ClientPictureSources;
 import lt.tsx.headlessmc.http.HttpEndpoint;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -19,16 +19,16 @@ public final class HeadlessMcCompanion {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public HeadlessMcCompanion(ModContainer container, IEventBus modEvents) {
-        ClientAdapter adapter = ClientAdapter.start();
+        ClientPictureSources sources = ClientPictureSources.followJoinedServer();
         container.registerConfig(ModConfig.Type.CLIENT, CompanionConfig.SPEC);
-        modEvents.addListener(FMLClientSetupEvent.class, event -> startHttp(adapter));
+        modEvents.addListener(FMLClientSetupEvent.class, event -> startHttp(sources));
     }
 
-    private static void startHttp(ClientAdapter adapter) {
+    private static void startHttp(ClientPictureSources sources) {
         if (!CompanionConfig.ENABLED.get()) return;
         int port = Integer.getInteger(HttpEndpoint.PORT_PROPERTY, CompanionConfig.PORT.get());
         try {
-            adapter.startHttp(port, FMLPaths.GAMEDIR.get().toAbsolutePath());
+            sources.serveHttp(port, FMLPaths.GAMEDIR.get().toAbsolutePath());
         } catch (IOException e) {
             LOGGER.error("HeadlessMC companion could not start its HTTP endpoint on port {}", port, e);
         }

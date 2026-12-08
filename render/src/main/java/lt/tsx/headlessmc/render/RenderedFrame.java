@@ -1,6 +1,5 @@
 package lt.tsx.headlessmc.render;
 
-import lt.tsx.headlessmc.api.Image;
 
 public final class RenderedFrame {
     private final Image pixels;

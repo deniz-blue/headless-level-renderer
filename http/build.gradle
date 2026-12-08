@@ -1,7 +1,5 @@
+evaluationDependsOn(':render')
+
 dependencies {
-    api project(':api')
-    compileOnly "com.google.code.gson:gson:${rootProject.gsonVersion}"
-    compileOnly 'org.slf4j:slf4j-api:2.0.9'
-    testImplementation "com.google.code.gson:gson:${rootProject.gsonVersion}"
-    testImplementation 'org.slf4j:slf4j-api:2.0.9'
+    api project(':render')
 }

@@ -12,6 +12,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 
 public final class LevelViews {
@@ -22,6 +25,7 @@ public final class LevelViews {
     private static HeadlessClient serverRenderThread;
     private static int clientStreams;
     private static boolean clientLoopFollowsStreams;
+    private static boolean clientViewsTicking;
 
     private LevelViews() {
     }
@@ -54,7 +58,7 @@ public final class LevelViews {
         return serverRenderThread != null && serverRenderThread.isStarted();
     }
 
-    public static void tickClientViews() {
+    private static void tickClientViews() {
         Level current = Minecraft.getInstance().level;
         for (LevelView view : OPEN) {
             if (!(view.level() instanceof ClientLevel)) continue;
@@ -114,7 +118,14 @@ public final class LevelViews {
 
     static Executor renderThreadFor(Level level) {
         if (level instanceof ServerLevel server) return serverRenderThread(server);
+        tickClientViewsFromNowOn();
         return Minecraft.getInstance();
+    }
+
+    private static synchronized void tickClientViewsFromNowOn() {
+        if (clientViewsTicking) return;
+        clientViewsTicking = true;
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOW, ClientTickEvent.Post.class, event -> tickClientViews());
     }
 
     private static synchronized HeadlessClient serverRenderThread(ServerLevel level) {

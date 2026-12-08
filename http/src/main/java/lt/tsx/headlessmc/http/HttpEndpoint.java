@@ -1,5 +1,7 @@
 package lt.tsx.headlessmc.http;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -27,26 +29,28 @@ public final class HttpEndpoint {
     public static final String PORT_FILE = "http-port";
     private static final Logger LOGGER = LoggerFactory.getLogger(HttpEndpoint.class);
     private static final int HTTP_THREADS = 4;
+    private static final String INDEX_PATH = "/";
+    private static final String PICTURE_PATH = "/picture";
+    private static final String SESSION_PARAMETER = "session";
 
     private final HttpServer http;
     private final ExecutorService threads = Executors.newFixedThreadPool(HTTP_THREADS, Thread.ofPlatform().name("HTTP endpoint ", 1).daemon().factory());
     private final BearerToken token;
-    private final Map<String, Route> routes = new HashMap<>();
+    private final PictureSources sources;
+    private final ExecutorService encoders = Executors.newVirtualThreadPerTaskExecutor();
     private final Path portFile;
 
-    private HttpEndpoint(HttpServer http, BearerToken token, List<Route> routes, Path portFile) {
+    private HttpEndpoint(HttpServer http, BearerToken token, PictureSources sources, Path portFile) {
         this.http = http;
         this.token = token;
+        this.sources = sources;
         this.portFile = portFile;
-        for (Route route : routes) {
-            if (this.routes.put(route.path(), route) != null) throw new IllegalArgumentException("two routes for " + route.path());
-        }
     }
 
-    public static HttpEndpoint start(int port, Path folder, List<Route> routes) throws IOException {
+    public static HttpEndpoint start(int port, Path folder, PictureSources sources) throws IOException {
         BearerToken token = BearerToken.readOrCreate(folder.resolve(TOKEN_FILE));
         HttpServer http = HttpServer.create(new InetSocketAddress(InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), port), 0);
-        HttpEndpoint endpoint = new HttpEndpoint(http, token, routes, folder.resolve(PORT_FILE));
+        HttpEndpoint endpoint = new HttpEndpoint(http, token, sources, folder.resolve(PORT_FILE));
         http.setExecutor(endpoint.threads);
         http.createContext("/", endpoint::handle);
         http.start();
@@ -61,6 +65,7 @@ public final class HttpEndpoint {
     public void stop() {
         http.stop(0);
         threads.shutdownNow();
+        encoders.shutdownNow();
         try {
             Files.deleteIfExists(portFile);
         } catch (IOException e) {
@@ -76,9 +81,8 @@ public final class HttpEndpoint {
                 return;
             }
             String path = exchange.getRequestURI().getPath();
-            Route route = routes.get(path);
-            if (route == null) {
-                send(exchange, Response.error(404, "no route " + path + "; GET / lists them"));
+            if (!path.equals(INDEX_PATH) && !path.equals(PICTURE_PATH)) {
+                send(exchange, Response.error(404, "no route " + path + "; routes are " + INDEX_PATH + " and " + PICTURE_PATH));
                 return;
             }
             if (!exchange.getRequestMethod().equals("GET")) {
@@ -87,7 +91,7 @@ public final class HttpEndpoint {
                 return;
             }
             Map<String, String> query = query(exchange.getRequestURI().getRawQuery());
-            callHandler(route, query).whenCompleteAsync((response, failure) -> reply(exchange, route, response, failure), threads);
+            answer(path, query).whenCompleteAsync((response, failure) -> reply(exchange, path, response, failure), threads);
         } catch (RequestFailure e) {
             send(exchange, Response.error(e.status(), e.getMessage()));
         } catch (RuntimeException e) {
@@ -96,12 +100,43 @@ public final class HttpEndpoint {
         }
     }
 
-    private static CompletableFuture<Response> callHandler(Route route, Map<String, String> query) {
+    private CompletableFuture<Response> answer(String path, Map<String, String> query) {
         try {
-            return route.handler().handle(query);
+            return path.equals(INDEX_PATH) ? CompletableFuture.completedFuture(index()) : picture(query);
         } catch (RuntimeException e) {
             return CompletableFuture.failedFuture(e);
         }
+    }
+
+    private Response index() {
+        JsonArray sessions = new JsonArray();
+        for (String name : sources.names()) {
+            JsonObject session = new JsonObject();
+            session.addProperty("name", name);
+            sessions.add(session);
+        }
+        JsonObject index = new JsonObject();
+        index.add("sessions", sessions);
+        return Response.json(index);
+    }
+
+    private CompletableFuture<Response> picture(Map<String, String> parameters) {
+        Map<String, String> query = new HashMap<>(parameters);
+        PictureSource source = source(Optional.ofNullable(query.remove(SESSION_PARAMETER)));
+        PictureRequest request = PictureRequest.fromQuery(query);
+        return source.takePicture(request).thenApplyAsync(
+            image -> Response.png(PngEncoding.encode(image), image.width() + "x" + image.height()), encoders
+        );
+    }
+
+    private PictureSource source(Optional<String> name) {
+        if (name.isPresent()) {
+            return sources.find(name.get()).orElseThrow(() -> new RequestFailure(404, "no session named " + name.get() + "; sessions: " + sources.names()));
+        }
+        List<String> names = sources.names();
+        if (names.size() > 1) throw new RequestFailure(SESSION_PARAMETER + " is required; sessions: " + names);
+        if (names.isEmpty()) throw new RequestFailure(404, "there is no session yet");
+        return sources.find(names.getFirst()).orElseThrow(() -> new RequestFailure(404, "the session closed"));
     }
 
     private Optional<Response> refusal(HttpExchange exchange) {
@@ -132,20 +167,20 @@ public final class HttpEndpoint {
         return query;
     }
 
-    private void reply(HttpExchange exchange, Route route, Response response, Throwable failure) {
+    private void reply(HttpExchange exchange, String path, Response response, Throwable failure) {
         try {
-            send(exchange, failure == null ? response : failed(route, failure));
+            send(exchange, failure == null ? response : failed(path, failure));
         } catch (RuntimeException e) {
             LOGGER.warn("HTTP answer could not be sent: {}", e.toString());
         }
     }
 
-    private static Response failed(Route route, Throwable failure) {
+    private static Response failed(String path, Throwable failure) {
         Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
         if (cause instanceof RequestFailure request) return Response.error(request.status(), request.getMessage());
         if (cause instanceof IllegalArgumentException) return Response.error(400, cause.getMessage());
-        LOGGER.error("HTTP route {} failed", route.path(), cause);
-        return Response.error(500, route.path() + " failed: " + cause + " (stack trace in the game log)");
+        LOGGER.error("HTTP route {} failed", path, cause);
+        return Response.error(500, path + " failed: " + cause + " (stack trace in the game log)");
     }
 
     private static void send(HttpExchange exchange, Response response) {

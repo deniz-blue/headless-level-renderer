@@ -2,7 +2,7 @@ package lt.tsx.headlessmc.client.windowless;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import lt.tsx.headlessmc.client.ClientAdapter;
+import lt.tsx.headlessmc.http.ClientPictureSources;
 import lt.tsx.headlessmc.http.HttpEndpoint;
 import lt.tsx.headlessmc.render.LevelViews;
 import net.minecraft.client.Minecraft;
@@ -10,6 +10,8 @@ import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
 
 @Mod(value = HeadlessMcClient.MOD_ID, dist = Dist.CLIENT)
 public final class HeadlessMcClient {
@@ -17,11 +19,12 @@ public final class HeadlessMcClient {
 
     public HeadlessMcClient() {
         LevelViews.setClientLoopFollowsStreams(true);
-        ClientAdapter adapter = ClientAdapter.start(HeadlessMcClient::keepLevelCurrent);
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> keepLevelCurrent());
+        ClientPictureSources sources = ClientPictureSources.followJoinedServer();
         Integer port = Integer.getInteger(HttpEndpoint.PORT_PROPERTY);
         if (port == null) return;
         try {
-            adapter.startHttp(port, FMLPaths.GAMEDIR.get().toAbsolutePath());
+            sources.serveHttp(port, FMLPaths.GAMEDIR.get().toAbsolutePath());
         } catch (IOException e) {
             throw new UncheckedIOException("could not start the HTTP endpoint on port " + port, e);
         }

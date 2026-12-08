@@ -6,7 +6,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import javax.imageio.ImageIO;
-import lt.tsx.headlessmc.api.Image;
+import lt.tsx.headlessmc.render.Image;
 import org.junit.jupiter.api.Test;
 
 class PngEncodingTest {

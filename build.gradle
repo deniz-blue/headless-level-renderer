@@ -4,8 +4,8 @@ plugins {
 
 ext.neoForgeVersion = '21.1.249'
 ext.gsonVersion = '2.10.1'
-ext.minecraftLibraries = ['render', 'client-sessions']
-ext.minecraftModules = ['render', 'client-sessions', 'client', 'client-companion', 'server', 'tests']
+ext.minecraftLibraries = ['render', 'http']
+ext.minecraftModules = ['render', 'http', 'client', 'client-companion', 'server', 'tests']
 
 subprojects {
     apply plugin: 'java-library'
@@ -31,7 +31,6 @@ subprojects {
         def nestedJar = tasks.register('nestedJar', Jar) {
             archiveClassifier = 'nested'
             from sourceSets.main.output
-            from 'src/nested/resources'
             manifest {
                 attributes 'Automatic-Module-Name': "lt.tsx.headlessmc.${project.name.replace('-', '_')}", 'Implementation-Version': project.version, 'FMLModType': 'GAMELIBRARY'
             }

@@ -4,14 +4,8 @@ import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
-import lt.tsx.headlessmc.api.Extension;
 import lt.tsx.headlessmc.http.HttpEndpoint;
-import lt.tsx.headlessmc.http.Route;
-import lt.tsx.headlessmc.http.SessionRoutes;
-import lt.tsx.headlessmc.session.Extensions;
-import lt.tsx.headlessmc.session.HandlerRegistry;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
@@ -25,32 +19,21 @@ public final class HeadlessMcServer {
     public static final String MOD_ID = "headlessmc";
     public static final int DEFAULT_HTTP_PORT = 25613;
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static HandlerRegistry handlers;
 
     public HeadlessMcServer() {
-        List<Extension> extensions = Extensions.discover(HeadlessMcServer.class);
-        LOGGER.info("HeadlessMC server found extensions {}", extensions.stream().map(extension -> extension.getClass().getSimpleName()).toList());
-        handlers = Extensions.register(extensions);
         AtomicReference<HttpEndpoint> http = new AtomicReference<>();
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> http.set(startHttp(event.getServer())));
         NeoForge.EVENT_BUS.addListener(ServerStoppingEvent.class, event -> {
             HttpEndpoint endpoint = http.getAndSet(null);
             if (endpoint != null) endpoint.stop();
-            ServerSessions.closeLevels();
         });
-    }
-
-    public static HandlerRegistry handlers() {
-        if (handlers == null) throw new IllegalStateException("the headlessmc server mod has not been constructed");
-        return handlers;
     }
 
     private static HttpEndpoint startHttp(MinecraftServer server) {
         int port = Integer.getInteger(HttpEndpoint.PORT_PROPERTY, DEFAULT_HTTP_PORT);
         Path folder = server.getServerDirectory().toAbsolutePath();
-        List<Route> routes = new SessionRoutes(new ServerSessions(server), handlers().all()).routes();
         try {
-            HttpEndpoint endpoint = HttpEndpoint.start(port, folder, routes);
+            HttpEndpoint endpoint = HttpEndpoint.start(port, folder, new ServerPictureSources(server));
             LOGGER.info("HTTP endpoint at http://127.0.0.1:{}/, bearer token in {}", endpoint.port(), folder.resolve(HttpEndpoint.TOKEN_FILE));
             return endpoint;
         } catch (IOException e) {

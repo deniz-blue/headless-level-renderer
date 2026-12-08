@@ -12,88 +12,50 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import lt.tsx.headlessmc.api.Default;
-import lt.tsx.headlessmc.api.Description;
-import lt.tsx.headlessmc.api.Image;
-import lt.tsx.headlessmc.api.Key;
-import lt.tsx.headlessmc.api.Registered;
-import lt.tsx.headlessmc.api.Session;
+import lt.tsx.headlessmc.render.CameraPose;
+import lt.tsx.headlessmc.render.Image;
+import lt.tsx.headlessmc.render.LevelViewOptions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class HttpEndpointTest {
-    @Description("A picture")
-    record Snapshot(Optional<Spot> spot, @Default("2") int width, @Default("1") int height) implements Key<Image> {
-    }
+    private static final String POSE = "x=1&y=2&z=3&yaw=4&pitch=5";
 
-    record Spot(double x, double y) {
-    }
-
-    record Count() implements Key<Integer> {
-    }
-
-    record Explode() implements Key<Integer> {
-    }
-
-    private static final class FakeSession implements Session {
-        private final String name;
-        private final Registered registered = new Registered(Set.of(Snapshot.class, Count.class, Explode.class));
-
-        FakeSession(String name) {
-            this.name = name;
-        }
-
-        @Override
-        public String name() {
-            return name;
-        }
-
-        @SuppressWarnings("unchecked")
-        @Override
-        public <V> V read(Key<V> key) {
-            if (key instanceof Explode) throw new IllegalStateException("internal detail");
-            if (key instanceof Snapshot snapshot) return (V) new Image(snapshot.width(), snapshot.height(), new byte[snapshot.width() * snapshot.height() * 4]);
-            return (V) Integer.valueOf(7);
-        }
-
-        @Override
-        public <T> Optional<T> unwrap(Class<T> type) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Registered registered() {
-            return registered;
-        }
-    }
+    private final List<String> names = new ArrayList<>(List.of("alpha"));
+    private final List<PictureRequest> taken = new ArrayList<>();
+    private final HttpClient client = HttpClient.newHttpClient();
 
     @TempDir
     Path folder;
-    private final List<FakeSession> sessions = List.of(new FakeSession("alpha"));
-    private final HttpClient client = HttpClient.newHttpClient();
     private HttpEndpoint endpoint;
     private String token;
 
+    private final PictureSources sources = new PictureSources() {
+        @Override
+        public List<String> names() {
+            return names;
+        }
+
+        @Override
+        public Optional<PictureSource> find(String name) {
+            if (!names.contains(name)) return Optional.empty();
+            return Optional.of(request -> {
+                if (name.equals("broken")) return CompletableFuture.failedFuture(new IllegalStateException("internal detail"));
+                taken.add(request);
+                return CompletableFuture.completedFuture(new Image(request.width(), request.height(), new byte[request.width() * request.height() * 4]));
+            });
+        }
+    };
+
     @BeforeEach
     void start() throws IOException {
-        SessionRoutes routes = new SessionRoutes(new SessionDirectory() {
-            @Override
-            public Optional<Session> find(String name) {
-                return sessions.stream().filter(session -> session.name().equals(name)).map(Session.class::cast).findFirst();
-            }
-
-            @Override
-            public List<String> names() {
-                return sessions.stream().map(FakeSession::name).toList();
-            }
-        }, sessions.getFirst().registered());
-        endpoint = HttpEndpoint.start(0, folder, routes.routes());
+        endpoint = HttpEndpoint.start(0, folder, sources);
         token = Files.readString(folder.resolve(HttpEndpoint.TOKEN_FILE)).strip();
     }
 
@@ -117,57 +79,89 @@ class HttpEndpointTest {
         return JsonParser.parseString(new String(response.body())).getAsJsonObject();
     }
 
+    private void assertError(int status, String message, String path) throws Exception {
+        HttpResponse<byte[]> response = get(path);
+        assertEquals(message, json(response).get("error").getAsString(), path);
+        assertEquals(status, response.statusCode(), path);
+    }
+
     @Test
     void thePortIsWrittenNextToTheTokenAndRemovedOnStop() throws Exception {
         assertEquals(endpoint.port() + "\n", Files.readString(folder.resolve(HttpEndpoint.PORT_FILE)));
         endpoint.stop();
         assertTrue(Files.notExists(folder.resolve(HttpEndpoint.PORT_FILE)));
-        endpoint = HttpEndpoint.start(0, folder, List.of());
+        endpoint = HttpEndpoint.start(0, folder, sources);
     }
 
     @Test
-    void theIndexListsRoutesFromTheRegisteredTypesAndTheSessions() throws Exception {
-        JsonObject index = json(get("/"));
-        List<String> routes = index.getAsJsonArray("routes").asList().stream()
-            .map(route -> route.getAsJsonObject().get("method").getAsString() + " " + route.getAsJsonObject().get("path").getAsString()).toList();
-        assertEquals(List.of("GET /", "GET /count", "GET /explode", "GET /snapshot"), routes);
-        assertEquals("alpha", index.getAsJsonArray("sessions").get(0).getAsJsonObject().get("name").getAsString());
-        JsonObject snapshot = index.getAsJsonArray("routes").asList().stream().map(route -> route.getAsJsonObject())
-            .filter(route -> route.get("path").getAsString().equals("/snapshot")).findFirst().orElseThrow().getAsJsonObject("query");
-        assertEquals(List.of("session", "x", "y", "width", "height"), List.copyOf(snapshot.getAsJsonObject("properties").keySet()));
+    void theIndexListsWhatCanBePictured() throws Exception {
+        assertEquals("{\"sessions\":[{\"name\":\"alpha\"}]}", new String(get("/").body()));
     }
 
     @Test
-    void aGetReadAnswersThePictureAsPngWithItsSize() throws Exception {
-        HttpResponse<byte[]> response = get("/snapshot?x=1&y=2&width=3");
+    void aPictureIsAnsweredAsPngWithItsSize() throws Exception {
+        HttpResponse<byte[]> response = get("/picture?width=3&height=1");
         assertEquals(200, response.statusCode());
         assertEquals("image/png", response.headers().firstValue("Content-Type").orElseThrow());
         assertEquals("3x1", response.headers().firstValue("X-Image-Size").orElseThrow());
         assertEquals(0x89, response.body()[0] & 0xFF);
-        assertEquals("application/json", get("/count").headers().firstValue("Content-Type").orElseThrow());
-        assertEquals(7, JsonParser.parseString(new String(get("/count?session=alpha").body())).getAsInt());
     }
 
     @Test
-    void refusalsCarryTheirStatusAndAPlainMessage() throws Exception {
+    void parametersLeftOutTakeTheirDefaults() throws Exception {
+        get("/picture?session=alpha");
+        assertEquals(new PictureRequest(Optional.empty(), 854, 480, LevelViewOptions.DEFAULT), taken.getFirst());
+    }
+
+    @Test
+    void everyParameterReachesThePicture() throws Exception {
+        get("/picture?" + POSE + "&width=1e1&height=3.0&brightness=0.5&fieldOfView=90&distanceInChunks=10&smoothLighting=false");
+        assertEquals(new PictureRequest(Optional.of(new CameraPose(1, 2, 3, 4, 5)), 10, 3, new LevelViewOptions(0.5F, 90.0F, 10, false)), taken.getFirst());
+    }
+
+    @Test
+    void badParametersAre400WithOneLine() throws Exception {
+        assertError(400, "y is required", "/picture?x=1&width=3.5");
+        assertError(400, "x must be a number", "/picture?x=&y=2&z=3&yaw=4&pitch=5");
+        assertError(400, "Camera: camera values must be finite", "/picture?x=1e999&y=2&z=3&yaw=4&pitch=5");
+        assertError(400, "Camera: pitch must be within -90..90", "/picture?x=1&y=2&z=3&yaw=4&pitch=100&width=0");
+        assertError(400, "width must be a number", "/picture?depth=1&width=abc");
+        assertError(400, "smoothLighting must be true or false", "/picture?smoothLighting");
+        assertError(400, "unknown parameter depth", "/picture?depth=1");
+        assertError(400, "3.5 is not a whole number", "/picture?brightness=2&height=3.5");
+        assertError(400, "cannot read 99999999999 as int", "/picture?width=99999999999");
+        assertError(400, "LevelViewOptions: brightness must be within 0..1", "/picture?brightness=2&width=0");
+        assertError(400, "LevelViewOptions: distanceInChunks must be within 2..32", "/picture?distanceInChunks=33");
+        assertError(400, "Picture: picture size must be within 1..4096", "/picture?height=4097");
+        assertError(400, "parameter session is given twice", "/picture?session=alpha&session=alpha");
+        assertTrue(taken.isEmpty());
+    }
+
+    @Test
+    void theSessionIsResolvedBeforeTheParameters() throws Exception {
+        assertError(404, "no session named beta; sessions: [alpha]", "/picture?session=beta&width=abc");
+        names.add("broken");
+        assertError(400, "session is required; sessions: [alpha, broken]", "/picture?width=abc");
+        names.clear();
+        assertError(404, "there is no session yet", "/picture");
+    }
+
+    @Test
+    void aFailedPictureIs500() throws Exception {
+        names.add("broken");
+        assertError(500, "/picture failed: java.lang.IllegalStateException: internal detail (stack trace in the game log)", "/picture?session=broken");
+    }
+
+    @Test
+    void refusalsCarryTheirStatus() throws Exception {
         assertEquals(401, send("GET", "/", null).statusCode());
         assertEquals(401, send("GET", "/", "Bearer wrong").statusCode());
-        HttpRequest foreign = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + endpoint.port() + "/")).header("Authorization", "Bearer " + token).header("Origin", "https://example.com").build();
+        HttpRequest foreign = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + endpoint.port() + "/"))
+            .header("Authorization", "Bearer " + token).header("Origin", "https://example.com").build();
         assertEquals(403, client.send(foreign, HttpResponse.BodyHandlers.discarding()).statusCode());
-        assertEquals(404, get("/nope").statusCode());
-        HttpResponse<byte[]> posted = send("POST", "/count", "Bearer " + token);
+        assertError(404, "no route /nope; routes are / and /picture", "/nope");
+        HttpResponse<byte[]> posted = send("POST", "/picture", "Bearer " + token);
         assertEquals(405, posted.statusCode());
         assertEquals("GET", posted.headers().firstValue("Allow").orElseThrow());
-        assertEquals(404, get("/count?session=beta").statusCode());
-    }
-
-    @Test
-    void badArgumentsAre400WithOneLineAndInternalFailuresAre500() throws Exception {
-        assertEquals("unknown parameter depth", json(get("/snapshot?depth=1")).get("error").getAsString());
-        assertEquals(400, get("/snapshot?x=1").statusCode());
-        assertEquals(400, get("/count?session=alpha&session=alpha").statusCode());
-        HttpResponse<byte[]> broken = get("/explode");
-        assertEquals(500, broken.statusCode());
-        assertEquals("/explode failed: java.lang.IllegalStateException: internal detail (stack trace in the game log)", json(broken).get("error").getAsString());
     }
 }

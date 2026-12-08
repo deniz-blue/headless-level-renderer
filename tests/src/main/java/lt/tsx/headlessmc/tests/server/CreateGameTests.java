@@ -1,14 +1,12 @@
 package lt.tsx.headlessmc.tests.server;
 
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import lt.tsx.headlessmc.api.Image;
 import lt.tsx.headlessmc.render.CameraPose;
-import lt.tsx.headlessmc.render.Picture;
+import lt.tsx.headlessmc.render.Image;
 import lt.tsx.headlessmc.server.HeadlessMcServer;
-import lt.tsx.headlessmc.server.ServerSessions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -39,24 +37,23 @@ public final class CreateGameTests {
             nether.setBlockAndUpdate(pos, pos.getY() == NETHER_FLOOR_Y ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
         }
         nether.setBlockAndUpdate(netherCog, cogwheel);
-        Picture overworldPicture = pictureOf(overworldCog);
-        Picture netherPicture = pictureOf(netherCog);
-        CompletableFuture<Void> compared = CompletableFuture.runAsync(() -> {
-            ServerSessions.level(nether).read(netherPicture);
-            Image afterNether = ServerSessions.level(nether).read(netherPicture);
-            ServerSessions.level(helper.getLevel()).read(overworldPicture);
-            Image afterOverworld = ServerSessions.level(nether).read(netherPicture);
-            int differing = differingBytes(afterNether, afterOverworld);
-            if (differing > 0) throw new IllegalStateException(differing + " bytes of the nether picture changed after an overworld picture");
-        }, runnable -> Thread.ofPlatform().name("Create shade pictures").daemon().start(runnable));
+        MinecraftServer server = helper.getLevel().getServer();
+        CompletableFuture<Void> compared = pictureOfCog(nether, netherCog)
+            .thenComposeAsync(first -> pictureOfCog(nether, netherCog), server)
+            .thenComposeAsync(afterNether -> pictureOfCog(helper.getLevel(), overworldCog)
+                .thenComposeAsync(overworld -> pictureOfCog(nether, netherCog), server)
+                .thenAccept(afterOverworld -> {
+                    int differing = differingBytes(afterNether, afterOverworld);
+                    if (differing > 0) throw new IllegalStateException(differing + " bytes of the nether picture changed after an overworld picture");
+                }), server);
         helper.startSequence()
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, compared, "nether pictures"))
             .thenSucceed();
     }
 
-    private static Picture pictureOf(BlockPos cog) {
-        CameraPose camera = new CameraPose(cog.getX() + 0.5, cog.getY() + 1.6, cog.getZ() - 1.5, 0.0F, 40.0F);
-        return new Picture(Optional.of(camera), PICTURE_WIDTH, PICTURE_HEIGHT, Optional.empty());
+    private static CompletableFuture<Image> pictureOfCog(ServerLevel level, BlockPos cog) {
+        CameraPose pose = new CameraPose(cog.getX() + 0.5, cog.getY() + 1.6, cog.getZ() - 1.5, 0.0F, 40.0F);
+        return GameTestSupport.pictureOf(level, pose, PICTURE_WIDTH, PICTURE_HEIGHT);
     }
 
     private static int differingBytes(Image first, Image second) {

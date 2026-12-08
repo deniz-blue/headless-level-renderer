@@ -1,22 +1,17 @@
-for (String module : ['api', 'session', 'http', 'render', 'client-sessions']) {
+for (String module : ['render', 'http']) {
     evaluationDependsOn(":$module")
 }
 
 base.archivesName = 'headlessmc-companion'
 
 dependencies {
-    implementation project(':session')
-    implementation project(':http')
     implementation project(':render')
-    implementation project(':client-sessions')
+    implementation project(':http')
 }
 
-def nestedModules = ['api', 'session', 'http', 'render', 'client-sessions']
-
 dependencies {
-    for (String module : nestedModules) {
-        if (module in rootProject.minecraftLibraries) jarJar project(path: ":$module", configuration: 'nestedElements')
-        else jarJar project(":$module")
+    for (String module : rootProject.minecraftLibraries) {
+        jarJar project(path: ":$module", configuration: 'nestedElements')
     }
 }
 
@@ -34,7 +29,7 @@ neoForge {
     }
     mods {
         headlessmc_companion {
-            for (String module : ['api', 'session', 'http', 'render', 'client-sessions']) {
+            for (String module : ['render', 'http']) {
                 sourceSet project(":$module").sourceSets.main
             }
             sourceSet sourceSets.main

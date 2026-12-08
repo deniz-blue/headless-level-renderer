@@ -6,4 +6,4 @@ pluginManagement {
 }
 
 rootProject.name = 'headlessmc'
-include 'api', 'session', 'install', 'http', 'render', 'client-sessions', 'client', 'client-companion', 'server', 'tests'
+include 'render', 'http', 'install', 'client', 'client-companion', 'server', 'tests'

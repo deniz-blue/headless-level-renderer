@@ -1,9 +1,10 @@
 package lt.tsx.headlessmc.tests.server;
 
 import java.util.concurrent.CompletableFuture;
-import lt.tsx.headlessmc.api.Image;
-import lt.tsx.headlessmc.render.Picture;
-import lt.tsx.headlessmc.server.ServerSessions;
+import lt.tsx.headlessmc.render.CameraPose;
+import lt.tsx.headlessmc.render.Image;
+import lt.tsx.headlessmc.render.LevelView;
+import lt.tsx.headlessmc.render.RenderedFrame;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
@@ -20,8 +21,11 @@ final class GameTestSupport {
         return helper.absoluteVec(new Vec3(x, STANDING_HEIGHT, z));
     }
 
-    static CompletableFuture<Image> pictureOf(ServerLevel level, Picture picture) {
-        return CompletableFuture.supplyAsync(() -> ServerSessions.level(level).read(picture), runnable -> Thread.ofPlatform().name("Level picture").daemon().start(runnable));
+    static CompletableFuture<Image> pictureOf(ServerLevel level, CameraPose pose, int width, int height) {
+        LevelView view = LevelView.open(level);
+        return view.createCamera(pose, width, height).render()
+            .whenComplete((frame, failure) -> view.close())
+            .thenApply(RenderedFrame::pixels);
     }
 
     static void assertFinished(GameTestHelper helper, CompletableFuture<?> work, String what) {
