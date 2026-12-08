@@ -4,7 +4,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.textures.GpuTexture;
-import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.concurrent.ExecutorService;
@@ -36,7 +35,7 @@ final class FrameReadback implements AutoCloseable {
         RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(colour, pixels, 0L, () -> {
             Image image;
             try (GpuBufferSlice.MappedView mapped = pixels.map(true, false)) {
-                image = new Image(width, height, copyTopDownOpaque(mapped.data(), width, height));
+                image = Image.opaqueFromBottomUpRows(width, height, mapped.data());
             }
             free.add(pixels);
             inFlight--;
@@ -50,17 +49,6 @@ final class FrameReadback implements AutoCloseable {
             Thread.onSpinWait();
             RenderSystem.executePendingTasks();
         }
-    }
-
-    private static byte[] copyTopDownOpaque(ByteBuffer bottomUp, int width, int height) {
-        int row = width * BYTES_PER_PIXEL;
-        byte[] rgba = new byte[height * row];
-        for (int y = 0; y < height; y++) {
-            int start = y * row;
-            bottomUp.get((height - 1 - y) * row, rgba, start, row);
-            for (int alpha = start + 3; alpha < start + row; alpha += BYTES_PER_PIXEL) rgba[alpha] = (byte) 0xFF;
-        }
-        return rgba;
     }
 
     @Override

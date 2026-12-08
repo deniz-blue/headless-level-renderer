@@ -75,24 +75,13 @@ final class FrameReadback implements AutoCloseable {
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, buffer.id);
         ByteBuffer mapped = GL30.glMapBufferRange(GL21.GL_PIXEL_PACK_BUFFER, 0, buffer.capacity, GL30.GL_MAP_READ_BIT);
         if (mapped == null) throw new IllegalStateException("could not map a pixel buffer for reading");
-        Image image = new Image(buffer.width, buffer.height, copyTopDownOpaque(mapped, buffer.width, buffer.height));
+        Image image = Image.opaqueFromBottomUpRows(buffer.width, buffer.height, mapped);
         GL15.glUnmapBuffer(GL21.GL_PIXEL_PACK_BUFFER);
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
         Consumer<Image> receiver = buffer.receiver;
         buffer.receiver = null;
         free.add(buffer);
         DELIVERY.execute(() -> receiver.accept(image));
-    }
-
-    private static byte[] copyTopDownOpaque(ByteBuffer bottomUp, int width, int height) {
-        int row = width * BYTES_PER_PIXEL;
-        byte[] rgba = new byte[height * row];
-        for (int y = 0; y < height; y++) {
-            int start = y * row;
-            bottomUp.get((height - 1 - y) * row, rgba, start, row);
-            for (int alpha = start + 3; alpha < start + row; alpha += BYTES_PER_PIXEL) rgba[alpha] = (byte) 0xFF;
-        }
-        return rgba;
     }
 
     private static boolean isReady(PixelBuffer buffer, long timeoutNanos) {

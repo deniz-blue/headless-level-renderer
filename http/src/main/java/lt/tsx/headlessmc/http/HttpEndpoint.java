@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -29,6 +30,7 @@ public final class HttpEndpoint {
     public static final String PORT_PROPERTY = "headlessmc.http.port";
     public static final String TOKEN_FILE = "http-token";
     public static final String PORT_FILE = "http-port";
+    public static final int DEFAULT_DEDICATED_SERVER_PORT = 25613;
     private static final Logger LOGGER = LoggerFactory.getLogger(HttpEndpoint.class);
     private static final int HTTP_THREADS = 4;
     private static final String INDEX_PATH = "/";
@@ -47,6 +49,15 @@ public final class HttpEndpoint {
         this.token = token;
         this.levels = levels;
         this.portFile = portFile;
+    }
+
+    public static HttpEndpoint startOnDedicatedServer(Path folder, ViewableLevels levels) {
+        int port = Integer.getInteger(PORT_PROPERTY, DEFAULT_DEDICATED_SERVER_PORT);
+        try {
+            return start(port, folder, levels);
+        } catch (IOException e) {
+            throw new UncheckedIOException("could not start the HTTP endpoint on port " + port, e);
+        }
     }
 
     public static HttpEndpoint start(int port, Path folder, ViewableLevels levels) throws IOException {
