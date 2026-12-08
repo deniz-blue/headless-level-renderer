@@ -6,13 +6,12 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
-import lt.tsx.headlessmc.api.Image;
-import lt.tsx.headlessmc.api.Subscription;
 import lt.tsx.headlessmc.http.PngEncoding;
-import lt.tsx.headlessmc.render.Camera;
+import lt.tsx.headlessmc.render.CameraPose;
 import lt.tsx.headlessmc.render.FrameStatistics;
+import lt.tsx.headlessmc.render.LevelCamera;
 import lt.tsx.headlessmc.render.LevelView;
-import lt.tsx.headlessmc.render.LevelViews;
+import lt.tsx.headlessmc.render.RenderedFrame;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -32,10 +31,10 @@ public final class ViewMeasurement {
 
     private final String side;
     private final LevelView view;
+    private final LevelCamera camera;
     private final BlockPos centre;
     private final double eyeY;
     private final int seconds;
-    private final Subscription stream;
     private volatile long firstFrameNanos;
     private volatile int saveSecond;
     private int loggedSeconds;
@@ -45,8 +44,9 @@ public final class ViewMeasurement {
         this.seconds = seconds;
         this.centre = level.getSharedSpawnPos();
         this.eyeY = level.getHeight(Heightmap.Types.MOTION_BLOCKING, centre.getX(), centre.getZ()) + EYE_ABOVE_SURFACE;
-        this.view = LevelViews.open(level, cameraAt(0.0), WIDTH, HEIGHT);
-        this.stream = view.stream(FRAMES_PER_SECOND, this::frameDelivered);
+        this.view = LevelView.open(level);
+        this.camera = view.createCamera(poseAt(0.0), WIDTH, HEIGHT);
+        camera.startStreaming(FRAMES_PER_SECOND, this::frameDelivered);
         LOGGER.info("View measurement on the {} started around {}, {}x{} at {} frames per second", side, centre, WIDTH, HEIGHT, FRAMES_PER_SECOND);
     }
 
@@ -60,14 +60,14 @@ public final class ViewMeasurement {
 
     public boolean tick() {
         if (firstFrameNanos == 0) {
-            view.takeStatistics();
+            camera.takeStatistics();
             return true;
         }
         double elapsed = (System.nanoTime() - firstFrameNanos) / 1e9;
-        view.moveCamera(cameraAt(elapsed));
+        camera.moveTo(poseAt(elapsed));
         if ((int) elapsed > loggedSeconds) {
             loggedSeconds = (int) elapsed;
-            FrameStatistics statistics = view.takeStatistics();
+            FrameStatistics statistics = camera.takeStatistics();
             LOGGER.info(
                 "View measurement on the {} second {}: {} frames drawn, {} dropped, draw {} ms average {} ms max, {} game ticks at {} ms average {} ms max, cpu {} ms average {} ms max",
                 side, loggedSeconds, statistics.framesDrawn(), statistics.framesDropped(),
@@ -78,13 +78,12 @@ public final class ViewMeasurement {
             if (SAVED_SECONDS.contains(loggedSeconds)) saveSecond = loggedSeconds;
         }
         if (elapsed < seconds) return true;
-        stream.close();
         view.close();
         LOGGER.info("View measurement on the {} finished", side);
         return false;
     }
 
-    private Camera cameraAt(double elapsedSeconds) {
+    private CameraPose poseAt(double elapsedSeconds) {
         double angle = elapsedSeconds * BLOCKS_PER_SECOND / CIRCLE_RADIUS;
         double x = centre.getX() + 0.5 + CIRCLE_RADIUS * Math.cos(angle);
         double z = centre.getZ() + 0.5 + CIRCLE_RADIUS * Math.sin(angle);
@@ -92,17 +91,17 @@ public final class ViewMeasurement {
         double towardsZ = centre.getZ() + 0.5 - z;
         float yaw = (float) Math.toDegrees(Math.atan2(-towardsX, towardsZ));
         float pitch = (float) Math.toDegrees(Math.atan2(EYE_ABOVE_SURFACE, CIRCLE_RADIUS));
-        return new Camera(x, eyeY, z, yaw, pitch);
+        return new CameraPose(x, eyeY, z, yaw, pitch);
     }
 
-    private void frameDelivered(Image frame) {
+    private void frameDelivered(RenderedFrame frame) {
         if (firstFrameNanos == 0) firstFrameNanos = System.nanoTime();
         int second = saveSecond;
         if (second == 0) return;
         saveSecond = 0;
         try {
             Files.createDirectories(SAVED_FRAMES);
-            Files.write(SAVED_FRAMES.resolve(side + "-second-" + second + ".png"), PngEncoding.encode(frame));
+            Files.write(SAVED_FRAMES.resolve(side + "-second-" + second + ".png"), PngEncoding.encode(frame.pixels()));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

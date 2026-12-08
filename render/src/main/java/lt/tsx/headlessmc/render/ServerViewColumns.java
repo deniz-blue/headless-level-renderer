@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ChunkHolder;
@@ -113,9 +114,9 @@ public final class ServerViewColumns implements ViewColumns {
     }
 
     @Override
-    public void forgetOutside(ChunkPos centre, int distanceInChunks) {
+    public void forgetColumnsExcept(Predicate<Long> needed) {
         for (Long2ObjectMap<?> columns : List.of(copiedFromMemory, reads, detached, emptyChunks)) {
-            columns.keySet().removeIf((long column) -> centre.getChessboardDistance(new ChunkPos(column)) > distanceInChunks);
+            columns.keySet().removeIf((long column) -> !needed.test(column));
         }
     }
 

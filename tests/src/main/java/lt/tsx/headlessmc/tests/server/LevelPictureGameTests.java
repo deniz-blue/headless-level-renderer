@@ -7,7 +7,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import lt.tsx.headlessmc.api.Image;
-import lt.tsx.headlessmc.render.Camera;
+import lt.tsx.headlessmc.render.CameraPose;
 import lt.tsx.headlessmc.render.Picture;
 import lt.tsx.headlessmc.server.HeadlessMcServer;
 import net.minecraft.core.BlockPos;
@@ -41,7 +41,7 @@ public final class LevelPictureGameTests {
         angler.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FISHING_ROD));
         FishingHook hook = new FishingHook(angler, helper.getLevel(), 0, 0);
         Vec3 eye = GameTestSupport.onFloor(helper, 1.5, 6.5).add(0, 1.6, 0);
-        Picture picture = new Picture(Optional.of(new Camera(eye.x, eye.y, eye.z, 180.0F, 10.0F)), 64, 36, Optional.empty());
+        Picture picture = new Picture(Optional.of(new CameraPose(eye.x, eye.y, eye.z, 180.0F, 10.0F)), 64, 36, Optional.empty());
         AtomicReference<CompletableFuture<Image>> image = new AtomicReference<>();
         helper.startSequence()
             .thenExecute(() -> {
@@ -56,7 +56,7 @@ public final class LevelPictureGameTests {
     @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
     public static void levelPictureShowsMapInItemFrame(GameTestHelper helper) {
         BlockPos framePos = helper.absolutePos(new BlockPos(3, GameTestSupport.FLOOR_LAYER + 1, 5));
-        Picture picture = new Picture(Optional.of(new Camera(framePos.getX() + 0.5, framePos.getY() + 2.0, framePos.getZ() - 0.5, 0.0F, 60.0F)), 64, 36, Optional.empty());
+        Picture picture = new Picture(Optional.of(new CameraPose(framePos.getX() + 0.5, framePos.getY() + 2.0, framePos.getZ() - 0.5, 0.0F, 60.0F)), 64, 36, Optional.empty());
         ServerLevel level = helper.getLevel();
         AtomicReference<CompletableFuture<Image>> withoutFrame = new AtomicReference<>();
         AtomicReference<CompletableFuture<Image>> withFrame = new AtomicReference<>();
@@ -79,7 +79,7 @@ public final class LevelPictureGameTests {
     @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
     public static void levelPictureShowsPlayerHeadWithProfile(GameTestHelper helper) {
         BlockPos headPos = helper.absolutePos(new BlockPos(5, GameTestSupport.FLOOR_LAYER + 1, 2));
-        Picture picture = new Picture(Optional.of(new Camera(headPos.getX() + 0.5, headPos.getY() + 1.5, headPos.getZ() - 1.0, 0.0F, 45.0F)), 64, 36, Optional.empty());
+        Picture picture = new Picture(Optional.of(new CameraPose(headPos.getX() + 0.5, headPos.getY() + 1.5, headPos.getZ() - 1.0, 0.0F, 45.0F)), 64, 36, Optional.empty());
         ServerLevel level = helper.getLevel();
         AtomicReference<CompletableFuture<Image>> withoutHead = new AtomicReference<>();
         AtomicReference<CompletableFuture<Image>> withHead = new AtomicReference<>();
@@ -101,7 +101,7 @@ public final class LevelPictureGameTests {
     @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
     public static void levelSessionTakesPicture(GameTestHelper helper) {
         Vec3 eye = GameTestSupport.onFloor(helper, 1.5, 1.5).add(0, 1.6, 0);
-        Picture picture = new Picture(Optional.of(new Camera(eye.x, eye.y, eye.z, 0.0F, 30.0F)), 32, 18, Optional.empty());
+        Picture picture = new Picture(Optional.of(new CameraPose(eye.x, eye.y, eye.z, 0.0F, 30.0F)), 32, 18, Optional.empty());
         CompletableFuture<Image> image = GameTestSupport.pictureOf(helper.getLevel(), picture);
         helper.startSequence()
             .thenWaitUntil(() -> {

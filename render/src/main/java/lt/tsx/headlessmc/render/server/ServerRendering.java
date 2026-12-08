@@ -7,6 +7,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 @Mod(value = "headlessmc", dist = Dist.DEDICATED_SERVER)
@@ -15,6 +16,7 @@ public final class ServerRendering {
         modBus.register(neoForgeClientListeners());
         if (ModList.get().isLoaded("create")) CreateClientOnServer.listen(modBus);
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> LevelViews.tickServerViews());
+        NeoForge.EVENT_BUS.addListener(ServerStoppingEvent.class, event -> LevelViews.closeServerViews());
     }
 
     private static Class<?> neoForgeClientListeners() {

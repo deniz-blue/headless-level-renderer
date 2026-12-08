@@ -48,7 +48,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
     record Mesh(RenderType type, MeshData data, ByteBufferBuilder memory) {
     }
 
-    static EntityMeshes tessellate(ViewColumns columns, Camera camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots) {
+    static EntityMeshes tessellate(ViewColumns columns, CameraPose camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots) {
         Minecraft minecraft = Minecraft.getInstance();
         Frustum cullingFrustum = minecraft.levelRenderer == null ? null : minecraft.levelRenderer.cullingFrustum;
         net.minecraft.client.Camera entityCamera = minecraft.getEntityRenderDispatcher().camera;
@@ -92,15 +92,15 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
     }
 
     private static EntityMeshes tessellateSkippingFailedTypes(
-        ViewColumns viewColumns, Camera camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots
+        ViewColumns viewColumns, CameraPose camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots
     ) {
         Level level = viewColumns.level();
         Minecraft minecraft = Minecraft.getInstance();
         EntityRenderDispatcher entityRenderers = minecraft.getEntityRenderDispatcher();
         BlockEntityRenderDispatcher blockEntityRenderers = minecraft.getBlockEntityRenderDispatcher();
         Vec3 eye = new Vec3(camera.x(), camera.y(), camera.z());
-        DispatcherCamera dispatcherCamera = new DispatcherCamera(level, new ViewCamera(camera), plots, entityRenderers, blockEntityRenderers);
-        Frustum frustum = LevelViewRenderer.frustum(camera, options, width, height);
+        DispatcherCamera dispatcherCamera = new DispatcherCamera(level, new PosedMinecraftCamera(camera), plots, entityRenderers, blockEntityRenderers);
+        Frustum frustum = LevelCameraRenderer.frustum(camera, options, width, height);
         // Mods' renderers cull against the level renderer's frustum, which only LevelRenderer.renderLevel sets and noRender skips.
         if (minecraft.levelRenderer != null) minecraft.levelRenderer.cullingFrustum = frustum;
         ChunkPos centre = new ChunkPos(BlockPos.containing(eye));
@@ -170,13 +170,13 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
     private static final class DispatcherCamera {
         private static final Object WORLD = new Object();
         private final Level level;
-        private final ViewCamera worldView;
+        private final PosedMinecraftCamera worldView;
         private final SubLevelPlots plots;
         private final EntityRenderDispatcher entityRenderers;
         private final BlockEntityRenderDispatcher blockEntityRenderers;
         private @Nullable Object preparedFor;
 
-        DispatcherCamera(Level level, ViewCamera worldView, SubLevelPlots plots, EntityRenderDispatcher entityRenderers, BlockEntityRenderDispatcher blockEntityRenderers) {
+        DispatcherCamera(Level level, PosedMinecraftCamera worldView, SubLevelPlots plots, EntityRenderDispatcher entityRenderers, BlockEntityRenderDispatcher blockEntityRenderers) {
             this.level = level;
             this.worldView = worldView;
             this.plots = plots;
@@ -189,7 +189,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
             Object frame = plot == null ? WORLD : plot;
             if (frame == preparedFor) return;
             preparedFor = frame;
-            ViewCamera view = plots.viewFrom(pos, worldView);
+            PosedMinecraftCamera view = plots.viewFrom(pos, worldView);
             entityRenderers.prepare(level, view, null);
             blockEntityRenderers.prepare(level, view, null);
         }

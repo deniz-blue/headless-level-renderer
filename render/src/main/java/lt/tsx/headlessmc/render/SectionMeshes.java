@@ -1,0 +1,258 @@
+package lt.tsx.headlessmc.render;
+
+import com.mojang.logging.LogUtils;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Queue;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import net.minecraft.client.renderer.SectionBufferBuilderPack;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.slf4j.Logger;
+
+final class SectionMeshes {
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final long UPLOAD_BUDGET_NANOS_PER_TASK = 3_000_000;
+    private static final int QUEUED_SECTIONS = 64;
+    private static final float RESHADE_AFTER_TURN_COS = (float) Math.cos(Math.toRadians(2.0) / 2.0);
+    private static final AtomicLong NEXT_VERSION = new AtomicLong();
+
+    private final SectionCopies copies;
+    private final Supplier<SubLevelPlots> plots;
+    private final boolean smoothLighting;
+    private final boolean bakesPlotShade;
+    private final Executor renderThread;
+
+    private final Set<Long> meshedColumns = ConcurrentHashMap.newKeySet();
+    private final LongSet pending = new LongOpenHashSet();
+    private final Long2ObjectMap<Quaternionf> rotationShadedFor = new Long2ObjectOpenHashMap<>();
+    private final Queue<QueuedSection> queue = new ConcurrentLinkedQueue<>();
+    private final Map<Long, Long> unfinished = new ConcurrentHashMap<>();
+    private final Queue<MeshedSection> meshed = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean uploadScheduled = new AtomicBoolean();
+    private final UploadedSections uploaded = new UploadedSections();
+    private volatile boolean closed;
+
+    private record QueuedSection(SectionPos pos, Vec3 eye) {
+    }
+
+    private record Candidate(long key, boolean visible, double distanceSquared, Vec3 eye) {
+        private static final Comparator<Candidate> MESHING_ORDER =
+            Comparator.comparing((Candidate candidate) -> !candidate.visible()).thenComparingDouble(Candidate::distanceSquared);
+    }
+
+    SectionMeshes(SectionCopies copies, Supplier<SubLevelPlots> plots, boolean smoothLighting, boolean bakesPlotShade, Executor renderThread) {
+        this.copies = copies;
+        this.plots = plots;
+        this.smoothLighting = smoothLighting;
+        this.bakesPlotShade = bakesPlotShade;
+        this.renderThread = renderThread;
+    }
+
+    UploadedSections uploaded() {
+        return uploaded;
+    }
+
+    void takeBackQueued() {
+        QueuedSection queued;
+        while ((queued = queue.poll()) != null) {
+            long key = queued.pos().asLong();
+            if (unfinished.containsKey(key)) pending.add(key);
+        }
+    }
+
+    void forgetColumnsExcept(Predicate<Long> needed) {
+        for (long column : meshedColumns) if (plots.get().at(column) == null && !needed.test(column)) forgetColumn(column);
+    }
+
+    void forgetColumn(long column) {
+        if (!meshedColumns.remove(column)) return;
+        rotationShadedFor.remove(column);
+        pending.removeIf((long section) -> columnOf(section) == column);
+        unfinished.keySet().removeIf(section -> columnOf(section) == column);
+        for (int y = copies.minSection(); y < copies.maxSection(); y++) {
+            meshed.add(MeshedSection.empty(SectionPos.of(ChunkPos.getX(column), y, ChunkPos.getZ(column)), NEXT_VERSION.incrementAndGet()));
+        }
+        scheduleUpload();
+    }
+
+    void addColumn(long column) {
+        if (meshedColumns.add(column)) markColumn(column);
+    }
+
+    void columnCopied(long column) {
+        if (!meshedColumns.contains(column)) return;
+        for (int y = copies.minSection(); y < copies.maxSection(); y++) mark(SectionPos.asLong(ChunkPos.getX(column), y, ChunkPos.getZ(column)));
+    }
+
+    void sectionCopied(long section) {
+        if (meshedColumns.contains(columnOf(section))) mark(section);
+    }
+
+    void reshadeIfTurned(SubLevelPlot plot) {
+        if (!bakesPlotShade) return;
+        Quaternionf rotation = plot.rotation();
+        for (LevelChunk chunk : plot.chunks()) {
+            long column = chunk.getPos().toLong();
+            Quaternionf shadedFor = rotationShadedFor.get(column);
+            if (shadedFor != null && Math.abs(shadedFor.dot(rotation)) >= RESHADE_AFTER_TURN_COS) continue;
+            rotationShadedFor.put(column, rotation);
+            if (shadedFor != null) markColumn(column);
+        }
+    }
+
+    boolean isUnfinishedFor(Viewpoint viewpoint) {
+        SubLevelPlots plots = this.plots.get();
+        for (long key : unfinished.keySet()) {
+            SectionPos pos = SectionPos.of(key);
+            if (viewpoint.hasInRange(pos, plots) && viewpoint.mayShow(pos, plots)) return true;
+        }
+        return false;
+    }
+
+    void queueNearest(List<Viewpoint> viewpoints) {
+        List<Viewpoint> wanting = viewpoints.stream().filter(Viewpoint::wantsFrames).toList();
+        if (!pending.isEmpty() && !wanting.isEmpty()) {
+            SubLevelPlots plots = this.plots.get();
+            PriorityQueue<Candidate> nearest = new PriorityQueue<>(Candidate.MESHING_ORDER.reversed());
+            LongIterator keys = pending.iterator();
+            while (keys.hasNext()) {
+                Candidate candidate = candidate(keys.nextLong(), wanting, plots);
+                if (candidate == null) continue;
+                nearest.add(candidate);
+                if (nearest.size() > QUEUED_SECTIONS) nearest.poll();
+            }
+            List<Candidate> order = new ArrayList<>(nearest);
+            order.sort(Candidate.MESHING_ORDER);
+            for (Candidate candidate : order) {
+                pending.remove(candidate.key());
+                queue.add(new QueuedSection(SectionPos.of(candidate.key()), candidate.eye()));
+            }
+        }
+        startQueued();
+    }
+
+    private Candidate candidate(long key, List<Viewpoint> wanting, SubLevelPlots plots) {
+        SectionPos pos = SectionPos.of(key);
+        Vec3 centre = plots.worldCentre(pos);
+        Candidate best = null;
+        for (Viewpoint viewpoint : wanting) {
+            if (!viewpoint.hasInRange(pos, plots)) continue;
+            boolean visible = viewpoint.mayShow(pos, plots);
+            if (!visible && !viewpoint.streaming()) continue;
+            Vec3 eye = viewpoint.pose().position();
+            Candidate candidate = new Candidate(key, visible, centre.distanceToSqr(eye), eye);
+            if (best == null || Candidate.MESHING_ORDER.compare(candidate, best) < 0) best = candidate;
+        }
+        return best;
+    }
+
+    private void startQueued() {
+        while (!closed && !queue.isEmpty()) {
+            SectionBufferBuilderPack pack = SectionMeshing.takePack();
+            if (pack == null) return;
+            QueuedSection queued = queue.poll();
+            if (queued == null) {
+                SectionMeshing.returnPack(pack);
+                return;
+            }
+            start(queued, pack);
+        }
+    }
+
+    private void start(QueuedSection queued, SectionBufferBuilderPack pack) {
+        SectionPos pos = queued.pos();
+        Long marked = unfinished.get(pos.asLong());
+        long version = NEXT_VERSION.incrementAndGet();
+        SubLevelPlots plots = this.plots.get();
+        SubLevelPlot plot = plots.at(pos);
+        Quaternionf plotRotation = plot == null || !bakesPlotShade ? null : plot.rotation();
+        SectionMeshing.mesh(copies, pos, smoothLighting, plotRotation, UploadedSections.sortingFrom(plots.eyeFor(pos, queued.eye()), pos), pack).whenComplete((results, failure) -> {
+            if (failure != null) {
+                LOGGER.error("Meshing section {} failed", pos, failure);
+                pack.discardAll();
+                SectionMeshing.returnPack(pack);
+                startQueued();
+            } else {
+                meshed.add(new MeshedSection(pos, version, results, pack));
+                scheduleUpload();
+            }
+            if (marked != null) unfinished.remove(pos.asLong(), marked);
+        });
+    }
+
+    private void markColumn(long column) {
+        for (int y = copies.minSection(); y < copies.maxSection(); y++) {
+            SectionCopies.SectionCopy copy = copies.section(ChunkPos.getX(column), y, ChunkPos.getZ(column));
+            if (copy != null && !copy.isAir()) mark(SectionPos.asLong(ChunkPos.getX(column), y, ChunkPos.getZ(column)));
+        }
+    }
+
+    private void mark(long section) {
+        SectionCopies.SectionCopy copy = copies.section(SectionPos.x(section), SectionPos.y(section), SectionPos.z(section));
+        if (copy != null && !copy.isAir()) {
+            pending.add(section);
+            unfinished.put(section, NEXT_VERSION.incrementAndGet());
+            return;
+        }
+        pending.remove(section);
+        unfinished.remove(section);
+        meshed.add(MeshedSection.empty(SectionPos.of(section), NEXT_VERSION.incrementAndGet()));
+        scheduleUpload();
+    }
+
+    private static long columnOf(long section) {
+        return ChunkPos.asLong(SectionPos.x(section), SectionPos.z(section));
+    }
+
+    private void scheduleUpload() {
+        if (uploadScheduled.compareAndSet(false, true)) renderThread.execute(this::uploadWithinBudget);
+    }
+
+    private void uploadWithinBudget() {
+        uploadScheduled.set(false);
+        if (!upload(System.nanoTime() + UPLOAD_BUDGET_NANOS_PER_TASK)) scheduleUpload();
+        startQueued();
+    }
+
+    void uploadAll() {
+        upload(Long.MAX_VALUE);
+    }
+
+    private boolean upload(long deadlineNanos) {
+        MeshedSection section;
+        while (System.nanoTime() < deadlineNanos && (section = meshed.poll()) != null) {
+            try {
+                boolean wanted = section.results() == null || meshedColumns.contains(columnOf(section.pos().asLong()));
+                if (!closed && wanted) uploaded.upload(section);
+            } finally {
+                section.release();
+            }
+        }
+        return meshed.isEmpty();
+    }
+
+    void closeOnRenderThread() {
+        closed = true;
+        uploadAll();
+        uploaded.close();
+    }
+}

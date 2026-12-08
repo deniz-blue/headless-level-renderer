@@ -68,7 +68,7 @@ final class SubLevelPlots {
         return eyeFor(at(section), eye);
     }
 
-    ViewCamera viewFrom(BlockPos pos, ViewCamera worldView) {
+    PosedMinecraftCamera viewFrom(BlockPos pos, PosedMinecraftCamera worldView) {
         SubLevelPlot plot = at(pos);
         return plot == null ? worldView : plot.toPlot(worldView);
     }

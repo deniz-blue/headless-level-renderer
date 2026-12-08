@@ -17,11 +17,8 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.math.Axis;
-import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,12 +48,10 @@ import org.joml.Vector3f;
 import org.joml.Matrix4fStack;
 import org.joml.Quaternionf;
 
-public final class LevelViewRenderer implements AutoCloseable {
+public final class LevelCameraRenderer implements AutoCloseable {
     private static final float NEAR_PLANE = 0.05F;
     private static @Nullable TextureTarget drawingInto;
     private static final String SHADE_BY_WORLD_DIRECTION = "SableEnableNormalLighting";
-    private static final double RESORT_AFTER_BLOCKS = 1.0;
-    private static final int RESORTED_SECTIONS = 15;
     private static final float SKY_DISC_HEIGHT = 16.0F;
     private static final float SKY_DISC_RADIUS = 512.0F;
     private static final ResourceLocation END_SKY = ResourceLocation.withDefaultNamespace("textures/environment/end_sky.png");
@@ -69,20 +64,11 @@ public final class LevelViewRenderer implements AutoCloseable {
     private final TextureTarget target;
     private final LevelViewOptions options;
     private final ByteBufferBuilder skyVertices = new ByteBufferBuilder(1024);
-    private final ByteBufferBuilder sortedIndices = new ByteBufferBuilder(RenderType.translucent().bufferSize());
-    private final Long2ObjectMap<UploadedSection> sections = new Long2ObjectOpenHashMap<>();
     private final FrameReadback readback = new FrameReadback();
-    private @Nullable Vec3 lastSortedFrom;
     private Map<RenderType, VertexBuffer> entityBuffers = new LinkedHashMap<>();
     private Vec3 entitiesTessellatedFrom = Vec3.ZERO;
 
-    private record UploadedSection(SectionPos pos, long version, Map<RenderType, VertexBuffer> layers, MeshData.@Nullable SortState sortState) {
-        private void close() {
-            layers.values().forEach(VertexBuffer::close);
-        }
-    }
-
-    LevelViewRenderer(int width, int height, LevelViewOptions options) {
+    LevelCameraRenderer(int width, int height, LevelViewOptions options) {
         RenderSystem.assertOnRenderThread();
         this.options = options;
         target = new TextureTarget(width, height, true, Minecraft.ON_OSX);
@@ -92,57 +78,20 @@ public final class LevelViewRenderer implements AutoCloseable {
         return new Matrix4f().perspective((float) Math.toRadians(options.fieldOfView()), (float) width / height, NEAR_PLANE, options.distanceInBlocks() * 4.0F);
     }
 
-    static Matrix4f modelView(Camera camera) {
-        Quaternionf rotation = new Quaternionf().rotationYXZ((float) Math.PI - (float) Math.toRadians(camera.yaw()), (float) -Math.toRadians(camera.pitch()), 0.0F);
+    static Matrix4f modelView(CameraPose pose) {
+        Quaternionf rotation = new Quaternionf().rotationYXZ((float) Math.PI - (float) Math.toRadians(pose.yaw()), (float) -Math.toRadians(pose.pitch()), 0.0F);
         return new Matrix4f().rotation(rotation.conjugate());
     }
 
-    static Frustum frustum(Camera camera, LevelViewOptions options, int width, int height) {
-        Frustum frustum = new Frustum(modelView(camera), projection(options, width, height));
-        frustum.prepare(camera.x(), camera.y(), camera.z());
+    static Frustum frustum(CameraPose pose, LevelViewOptions options, int width, int height) {
+        Frustum frustum = new Frustum(modelView(pose), projection(options, width, height));
+        frustum.prepare(pose.x(), pose.y(), pose.z());
         return frustum;
     }
 
-    static final double SECTION_REACH = 14.0;
-
-    static boolean isVisible(Frustum frustum, SectionPos section) {
+    private static boolean isVisible(Frustum frustum, SectionPos section) {
         BlockPos origin = section.origin();
         return frustum.isVisible(new AABB(origin.getX(), origin.getY(), origin.getZ(), origin.getX() + 16, origin.getY() + 16, origin.getZ() + 16));
-    }
-
-    static VertexSorting sortingFrom(Vec3 eye, SectionPos section) {
-        BlockPos origin = section.origin();
-        return VertexSorting.byDistance((float) (eye.x - origin.getX()), (float) (eye.y - origin.getY()), (float) (eye.z - origin.getZ()));
-    }
-
-    void upload(MeshedSection meshed) {
-        long key = meshed.pos().asLong();
-        UploadedSection old = sections.get(key);
-        if (old != null && old.version() > meshed.version()) return;
-        if (old != null) {
-            old.close();
-            sections.remove(key);
-        }
-        if (meshed.results() == null || meshed.results().renderedLayers.isEmpty()) return;
-        Map<RenderType, VertexBuffer> layers = new HashMap<>();
-        LevelViewDrawing.run(() -> {
-            for (Map.Entry<RenderType, MeshData> layer : meshed.results().renderedLayers.entrySet()) {
-                VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-                layers.put(layer.getKey(), buffer);
-                buffer.bind();
-                buffer.upload(layer.getValue());
-            }
-            VertexBuffer.unbind();
-        });
-        sections.put(key, new UploadedSection(meshed.pos(), meshed.version(), layers, meshed.results().transparencyState));
-    }
-
-    void forgetSectionsOutside(SectionPos centre, int distanceInChunks, SubLevelPlots plots) {
-        sections.values().removeIf(section -> {
-            boolean outside = plots.at(section.pos()) == null && Math.max(Math.abs(section.pos().x() - centre.x()), Math.abs(section.pos().z() - centre.z())) > distanceInChunks;
-            if (outside) section.close();
-            return outside;
-        });
     }
 
     void uploadEntities(EntityMeshes meshes) {
@@ -172,7 +121,10 @@ public final class LevelViewRenderer implements AutoCloseable {
         return drawingInto != null ? drawingInto.height : window.getHeight();
     }
 
-    void draw(Camera camera, LevelLighting lighting, LevelSky sky, @Nullable FarTerrain farTerrain, SubLevelPlots plots, ViewParticles particles, Consumer<Image> receiver) {
+    void draw(
+        Viewpoint viewpoint, LevelLighting lighting, LevelSky sky, @Nullable FarTerrain farTerrain, SubLevelPlots plots, ViewParticles particles,
+        UploadedSections sections, Consumer<Image> receiver
+    ) {
         RenderSystem.assertOnRenderThread();
         int[] gameLightmap = readLightmap();
         int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
@@ -180,7 +132,7 @@ public final class LevelViewRenderer implements AutoCloseable {
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
         drawingInto = target;
         try {
-            LevelViewDrawing.run(() -> drawInto(camera, lighting, sky, farTerrain, plots, particles, receiver));
+            LevelViewDrawing.run(() -> drawInto(viewpoint, lighting, sky, farTerrain, plots, particles, sections, receiver));
         } finally {
             drawingInto = null;
             restoreLightmap(gameLightmap);
@@ -208,17 +160,22 @@ public final class LevelViewRenderer implements AutoCloseable {
         lightmap.lightTexture.upload();
     }
 
-    private void drawInto(Camera camera, LevelLighting lighting, LevelSky sky, @Nullable FarTerrain farTerrain, SubLevelPlots plots, ViewParticles particles, Consumer<Image> receiver) {
+    private void drawInto(
+        Viewpoint viewpoint, LevelLighting lighting, LevelSky sky, @Nullable FarTerrain farTerrain, SubLevelPlots plots, ViewParticles particles,
+        UploadedSections sections, Consumer<Image> receiver
+    ) {
+        CameraPose camera = viewpoint.pose();
         writeLightmap(lighting);
         Matrix4f projection = projection(options, target.width, target.height);
         Matrix4f modelView = modelView(camera);
-        Vec3 eye = new Vec3(camera.x(), camera.y(), camera.z());
-        resortTranslucentNear(eye);
+        Vec3 eye = camera.position();
+        List<UploadedSections.Section> inRange = new ArrayList<>();
+        for (UploadedSections.Section section : sections.all()) if (viewpoint.hasInRange(section.pos(), plots)) inRange.add(section);
+        sections.sortTranslucentNearest(eye, inRange);
         Frustum frustum = frustum(camera, options, target.width, target.height);
-        List<UploadedSection> visible = new ArrayList<>();
-        for (UploadedSection section : sections.values()) {
-            Vec3 centre = plots.worldCentre(section.pos());
-            if (plots.at(section.pos()) == null ? isVisible(frustum, section.pos()) : frustum.isVisible(new AABB(centre, centre).inflate(SECTION_REACH))) visible.add(section);
+        List<UploadedSections.Section> visible = new ArrayList<>();
+        for (UploadedSections.Section section : inRange) {
+            if (plots.at(section.pos()) == null ? isVisible(frustum, section.pos()) : viewpoint.mayShow(section.pos(), plots)) visible.add(section);
         }
         RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
         Vec3 fog = sky.fogColour();
@@ -231,7 +188,7 @@ public final class LevelViewRenderer implements AutoCloseable {
         if (farTerrain != null && !sky.thickFog()) FogRenderer.setupNoFog();
         else useTerrainFog(sky);
         RenderSystem.enableCull();
-        Comparator<UploadedSection> nearestFirst = Comparator.comparingDouble(section -> section.pos().center().distToCenterSqr(eye));
+        Comparator<UploadedSections.Section> nearestFirst = Comparator.comparingDouble(section -> section.pos().center().distToCenterSqr(eye));
         for (RenderType layer : RenderType.chunkBufferLayers()) {
             if (farTerrain != null) farTerrain.drawBeforeChunkLayer(layer, farTerrainView);
             if (layer == RenderType.translucent()) {
@@ -254,30 +211,10 @@ public final class LevelViewRenderer implements AutoCloseable {
     @Override
     public void close() {
         readback.close();
-        sections.values().forEach(UploadedSection::close);
-        sections.clear();
         entityBuffers.values().forEach(VertexBuffer::close);
         entityBuffers.clear();
-        sortedIndices.close();
         skyVertices.close();
         target.destroyBuffers();
-    }
-
-    private void resortTranslucentNear(Vec3 eye) {
-        if (lastSortedFrom != null && lastSortedFrom.distanceToSqr(eye) < RESORT_AFTER_BLOCKS * RESORT_AFTER_BLOCKS) return;
-        lastSortedFrom = eye;
-        sections.values().stream()
-            .filter(section -> section.sortState() != null && section.layers().containsKey(RenderType.translucent()))
-            .sorted(Comparator.comparingDouble(section -> section.pos().center().distToCenterSqr(eye)))
-            .limit(RESORTED_SECTIONS)
-            .forEach(section -> {
-                ByteBufferBuilder.Result indices = section.sortState().buildSortedIndexBuffer(sortedIndices, sortingFrom(eye, section.pos()));
-                if (indices == null) return;
-                VertexBuffer buffer = section.layers().get(RenderType.translucent());
-                buffer.bind();
-                buffer.uploadIndexBuffer(indices);
-            });
-        VertexBuffer.unbind();
     }
 
     private void drawEntities(LevelLighting lighting, Vec3 eye, Matrix4f modelView, Matrix4f projection) {
@@ -298,13 +235,13 @@ public final class LevelViewRenderer implements AutoCloseable {
         VertexBuffer.unbind();
     }
 
-    private static void drawParticles(ViewParticles particles, Camera camera, Frustum frustum, Matrix4f modelView, Predicate<ParticleRenderType> types) {
+    private static void drawParticles(ViewParticles particles, CameraPose camera, Frustum frustum, Matrix4f modelView, Predicate<ParticleRenderType> types) {
         Matrix4fStack view = RenderSystem.getModelViewStack();
         view.pushMatrix();
         view.set(modelView);
         RenderSystem.applyModelViewMatrix();
         try {
-            particles.draw(Minecraft.getInstance().gameRenderer.lightTexture(), new ViewCamera(camera), frustum, types);
+            particles.draw(Minecraft.getInstance().gameRenderer.lightTexture(), new PosedMinecraftCamera(camera), frustum, types);
         } finally {
             view.popMatrix();
             RenderSystem.applyModelViewMatrix();
@@ -406,7 +343,7 @@ public final class LevelViewRenderer implements AutoCloseable {
         if (found != null) found.set(value);
     }
 
-    private void drawLayer(RenderType layer, List<UploadedSection> order, Vec3 eye, Matrix4f modelView, Matrix4f projection, SubLevelPlots plots) {
+    private void drawLayer(RenderType layer, List<UploadedSections.Section> order, Vec3 eye, Matrix4f modelView, Matrix4f projection, SubLevelPlots plots) {
         layer.setupRenderState();
         ShaderInstance shader = RenderSystem.getShader();
         shader.setDefaultUniforms(VertexFormat.Mode.QUADS, modelView, projection, Minecraft.getInstance().getWindow());
@@ -415,8 +352,8 @@ public final class LevelViewRenderer implements AutoCloseable {
         Uniform sectionOffset = shader.CHUNK_OFFSET;
         Uniform sectionModelView = shader.MODEL_VIEW_MATRIX;
         boolean placedOnPlot = false;
-        for (UploadedSection section : order) {
-            VertexBuffer buffer = section.layers().get(layer);
+        for (UploadedSections.Section section : order) {
+            VertexBuffer buffer = section.layer(layer);
             if (buffer == null) continue;
             BlockPos origin = section.pos().origin();
             SubLevelPlot plot = plots.at(section.pos());

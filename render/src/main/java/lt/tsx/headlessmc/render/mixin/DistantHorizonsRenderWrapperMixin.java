@@ -18,14 +18,14 @@ abstract class DistantHorizonsRenderWrapperMixin {
     @Inject(method = "getCameraExactPosition", at = @At("HEAD"), cancellable = true)
     private void headlessmc$viewPosition(CallbackInfoReturnable<Vec3d> position) {
         FarTerrainView view = DistantHorizonsTerrain.viewDrawnOnThisThread();
-        if (view != null) position.setReturnValue(new Vec3d(view.camera().x(), view.camera().y(), view.camera().z()));
+        if (view != null) position.setReturnValue(new Vec3d(view.pose().x(), view.pose().y(), view.pose().z()));
     }
 
     @Inject(method = "getLookAtVector", at = @At("HEAD"), cancellable = true)
     private void headlessmc$viewDirection(CallbackInfoReturnable<Vec3f> direction) {
         FarTerrainView view = DistantHorizonsTerrain.viewDrawnOnThisThread();
         if (view == null) return;
-        Vec3 look = Vec3.directionFromRotation(view.camera().pitch(), view.camera().yaw());
+        Vec3 look = Vec3.directionFromRotation(view.pose().pitch(), view.pose().yaw());
         direction.setReturnValue(new Vec3f((float) look.x, (float) look.y, (float) look.z));
     }
 

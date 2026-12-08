@@ -41,7 +41,7 @@ record SubLevelPlot(List<LevelChunk> chunks, LevelLightEngine light, Matrix4dc p
         return new Quaternionf(plotToWorld.getNormalizedRotation(new Quaterniond()));
     }
 
-    ViewCamera toPlot(ViewCamera world) {
-        return new ViewCamera(toPlot(world.getPosition()), rotation().conjugate().mul(world.rotation()));
+    PosedMinecraftCamera toPlot(PosedMinecraftCamera world) {
+        return new PosedMinecraftCamera(toPlot(world.getPosition()), rotation().conjugate().mul(world.rotation()));
     }
 }

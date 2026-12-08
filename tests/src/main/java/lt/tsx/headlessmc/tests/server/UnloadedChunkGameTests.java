@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import lt.tsx.headlessmc.api.Image;
-import lt.tsx.headlessmc.render.Camera;
+import lt.tsx.headlessmc.render.CameraPose;
 import lt.tsx.headlessmc.render.Picture;
 import lt.tsx.headlessmc.server.HeadlessMcServer;
 import net.minecraft.core.BlockPos;
@@ -90,7 +90,7 @@ public final class UnloadedChunkGameTests {
     }
 
     private static Picture lookingDown(BlockPos floor) {
-        Camera camera = new Camera(floor.getX() + 0.5, floor.getY() + 6, floor.getZ() + 0.5, 0.0F, 90.0F);
+        CameraPose camera = new CameraPose(floor.getX() + 0.5, floor.getY() + 6, floor.getZ() + 0.5, 0.0F, 90.0F);
         return new Picture(Optional.of(camera), WIDTH, HEIGHT, Optional.empty());
     }
 

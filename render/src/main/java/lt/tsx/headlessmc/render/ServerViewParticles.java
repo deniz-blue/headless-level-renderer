@@ -62,7 +62,7 @@ public final class ServerViewParticles implements ViewParticles {
         if (recording != null) recording.add(new SpawnedParticle(options.getType(), x, y, z, xSpeed, ySpeed, zSpeed));
     }
 
-    void tick(ViewColumns columns, Camera camera, int distanceInChunks) {
+    void tick(ViewColumns columns, CameraPose camera, int distanceInChunks) {
         Level level = columns.level();
         if (Minecraft.getInstance().particleEngine == null) return;
         BlockPos eye = BlockPos.containing(camera.x(), camera.y(), camera.z());
@@ -74,7 +74,7 @@ public final class ServerViewParticles implements ViewParticles {
     }
 
     @Override
-    public void draw(LightTexture lightmap, ViewCamera camera, Frustum frustum, Predicate<ParticleRenderType> types) {
+    public void draw(LightTexture lightmap, PosedMinecraftCamera camera, Frustum frustum, Predicate<ParticleRenderType> types) {
         List<ParticleQuad> quads = this.quads;
         if (quads.isEmpty()) return;
         Vec3 eye = camera.getPosition();

@@ -13,5 +13,5 @@ interface ViewParticles {
         minecraft.particleEngine.render(lightmap, camera, minecraft.getTimer().getGameTimeDeltaPartialTick(true), frustum, types);
     };
 
-    void draw(LightTexture lightmap, ViewCamera camera, Frustum frustum, Predicate<ParticleRenderType> types);
+    void draw(LightTexture lightmap, PosedMinecraftCamera camera, Frustum frustum, Predicate<ParticleRenderType> types);
 }

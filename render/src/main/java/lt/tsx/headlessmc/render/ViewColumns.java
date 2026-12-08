@@ -1,6 +1,7 @@
 package lt.tsx.headlessmc.render;
 
 import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
@@ -28,7 +29,7 @@ interface ViewColumns {
         return false;
     }
 
-    default void forgetOutside(ChunkPos centre, int distanceInChunks) {
+    default void forgetColumnsExcept(Predicate<Long> needed) {
     }
 
     default void readLevel(Runnable reading) {

@@ -3,7 +3,7 @@ package lt.tsx.headlessmc.tests.server;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import lt.tsx.headlessmc.api.Image;
-import lt.tsx.headlessmc.render.Camera;
+import lt.tsx.headlessmc.render.CameraPose;
 import lt.tsx.headlessmc.render.Picture;
 import lt.tsx.headlessmc.server.HeadlessMcServer;
 import lt.tsx.headlessmc.server.ServerSessions;
@@ -55,7 +55,7 @@ public final class CreateGameTests {
     }
 
     private static Picture pictureOf(BlockPos cog) {
-        Camera camera = new Camera(cog.getX() + 0.5, cog.getY() + 1.6, cog.getZ() - 1.5, 0.0F, 40.0F);
+        CameraPose camera = new CameraPose(cog.getX() + 0.5, cog.getY() + 1.6, cog.getZ() - 1.5, 0.0F, 40.0F);
         return new Picture(Optional.of(camera), PICTURE_WIDTH, PICTURE_HEIGHT, Optional.empty());
     }
 

@@ -9,10 +9,10 @@ import net.minecraft.world.phys.Vec3;
 
 // ClientLevel.getSkyColor and FogRenderer.setupColor for a camera in air, without lightning flashes, mob effects or void darkening.
 public record LevelSky(DimensionSpecialEffects.SkyType type, Vec3 skyColour, Vec3 fogColour, boolean thickFog) {
-    public static LevelSky of(Level level, Camera camera, int distanceInChunks) {
+    public static LevelSky of(Level level, CameraPose camera, int distanceInChunks) {
         DimensionSpecialEffects effects = DimensionSpecialEffects.forType(level.dimensionType());
         BiomeManager biomes = level.getBiomeManager();
-        Vec3 quartPosition = new Vec3(camera.x(), camera.y(), camera.z()).subtract(2.0, 2.0, 2.0).scale(0.25);
+        Vec3 quartPosition = camera.position().subtract(2.0, 2.0, 2.0).scale(0.25);
         float timeOfDay = level.getTimeOfDay(1.0F);
         float daylight = Mth.clamp(Mth.cos(timeOfDay * Mth.TWO_PI) * 2.0F + 0.5F, 0.0F, 1.0F);
         Vec3 sky = CubicSampler.gaussianSampleVec3(
@@ -41,7 +41,7 @@ public record LevelSky(DimensionSpecialEffects.SkyType type, Vec3 skyColour, Vec
         return colour.scale(kept).add(grey * (1.0F - kept), grey * (1.0F - kept), grey * (1.0F - kept));
     }
 
-    private static Vec3 withSunrise(Level level, DimensionSpecialEffects effects, Camera camera, float timeOfDay, Vec3 fog) {
+    private static Vec3 withSunrise(Level level, DimensionSpecialEffects effects, CameraPose camera, float timeOfDay, Vec3 fog) {
         Vec3 sunSide = new Vec3(Mth.sin(level.getSunAngle(1.0F)) > 0.0F ? -1.0 : 1.0, 0.0, 0.0);
         float facing = (float) Math.max(0.0, Vec3.directionFromRotation(camera.pitch(), camera.yaw()).dot(sunSide));
         float[] sunrise = effects.getSunriseColor(timeOfDay, 1.0F);
