@@ -1,133 +1,215 @@
 # HeadlessMC
 
-NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a windowless client joined to a server, and a companion jar for a normal windowed client.
+Pictures and live frames of Minecraft worlds. NeoForge 1.21.1.
+
+- dedicated server: any of its levels
+- windowless client: the server it has joined
+- companion jar: the server a normal client is on
 
 ## Modules
 
-- `api`: interfaces and value records, no Minecraft imports
-  - `Session`: `name()`, `read(Key<V>) -> V`, `unwrap(Class<T>) -> Optional<T>`, `registered() -> Registered`
-  - `Key<V>`: open marker interface
-  - `Registered(keys)`; `Subscription.close()`
-  - `Registry`: `onRead`, with the type a session must unwrap to support the key
-  - `Extension`: `register(Registry)`, found with `ServiceLoader`
-  - `Image(width, height, rgba)`; `@Description` on records and record components for route text; `@Default("value")` on record components, the value a request that leaves the component out gets
-- `session`: `HandledSession`, the base of both adapters' sessions; `HandlerRegistry`; `Extensions.discover(adapterClass)`, which loads `Extension`s from the module layer of `adapterClass`
-- `http`: the HTTP endpoint and the routes generated from registered keys
-- `render`: key `Picture(camera?, width, height, options?)` -> `Image`; no camera means the session player's eyes
-  - width and height 1..4096, default 854x480
-  - `Camera(x, y, z, yaw, pitch)`: eye position; yaw 0 looks south along +z, 90 west along -x; pitch -90 looks straight up, 90 straight down
-  - `LevelViewOptions(brightness, fieldOfView, distanceInChunks, smoothLighting)`, as Minecraft's video settings of those names: brightness 0..1 from Moody to Bright, field of view 30..110, distance 2..32 chunks
-  - `LevelViewOptions.DEFAULT`: Bright, 70 degrees, six chunks, smooth lighting on
-  - `LevelViews.open(level, camera, width, height, options?) -> LevelView` for a moving camera: `camera()`, `moveCamera(camera)` from any thread, `stream(framesPerSecond, frame -> ...) -> Subscription`, `takeStatistics() -> FrameStatistics`, `isClosed()`, `close()`
-    - `stream`: 1..240 frames per second, one stream per view at a time
-    - frames reach the consumer in order on one delivery thread; a frame still waiting when the next is due is dropped
-    - `FrameStatistics(framesDrawn, framesDropped, drawMillisAverage, drawMillisMax, gameTicks, tickMillisAverage, tickMillisMax, tickCpuMillisAverage, tickCpuMillisMax)`, counted since the last `takeStatistics`
-    - a client view closes when the client leaves its level
-    - `LevelViews.setClientLoopFollowsStreams(true)`: while a client view streams, the client's loop runs at up to four times the stream's frame rate; off by default, the windowless client turns it on
-    - a client picture saves and restores the game's lightmap, culling frustum, entity and block entity dispatcher cameras, framebuffer binding and viewport
-  - a view copies a section once when it comes into range and again when a block or its light changes, on a server also when its chunk is loaded or unloaded; each game tick spends at most 3 ms copying new columns
-  - sections are meshed on a worker pool and kept on the GPU between frames; a frame draws them and reads its pixels back without waiting for the GPU
-  - on a server level a view changes nothing: it loads and generates no chunk and holds no chunk ticket
-    - chunks in memory are read from the level
-    - chunks only on disk are read from the region files, with their block entities, entities and saved light, into copies that are never added to the level
-    - chunks never generated, or saved before full status, are drawn empty
-    - while a view reads, chunk lookups on the server thread answer from those without loading, and the level's random is the view's own
-    - block entities and entities read from disk have not ticked: what only ticking works out, such as a beacon's beam, is missing, and mounted mobs are drawn standing
-  - on a joined client: only the chunks the client has loaded
-  - heights, biome colours without blending between biomes, light, sky and fog come from the level as vanilla computes them; no sun, moon, stars or clouds
-  - entities and block entities: Minecraft's own renderers, from the level and a server view's copies of disk chunks, tessellated on the level's thread and drawn on the render thread
-    - on a client: tessellated each frame
-    - on a server: a stream tessellates them on the game thread between ticks, once per frame, placed by the time since the last tick; a picture draws them as they stand after the tick
-    - an entity or block entity type whose renderer throws is logged once and skipped by every view after that
-  - lines, such as fishing lines, are as wide as on a window the size of the view
-  - particles on a client: the client's own, which Minecraft spawns only near the player
-  - particles on a server: each view runs blocks' `animateTick` around its own camera and draws the torch flames, soul fire flames, small flames, smoke and campfire smoke it spawns; no other particle types
-    - a view's first frame shows particles as after 100 ticks
-    - a block whose `animateTick` throws is logged once and skipped by every server view after that
-  - on a server:
-    - graphics mode from `options.txt` in the server folder, Fancy without one
-    - mods' blocks are drawn from the mods' resource packs; mods' entities and block entity renderers are not drawn and mods' model events do not run, except Create's
-    - maps in item frames, from the server's map data
-    - player heads: skins through Minecraft's skin manager and the server's session service, downloaded from Mojang as on a client
-    - no players
-    - state that only a client animates stays at rest: chest and shulker lids, enchanting table books, `AnimationState` mobs such as wardens, frogs and camels
-  - with Create on a server: Create's client setup and Registrate's client registrations for Create run on the server; Create's own renderers draw its blocks, block entities, belts, items on belts and depots, and contraptions, as on a client with Flywheel off
-  - with Create on a client: pictures draw Create's blocks, block entities and contraptions as with Flywheel off; Flywheel stays on for the window
-  - with Iris on a client: pictures are drawn without the shader pack, with vanilla face shading; the window keeps the shader pack
-  - with Distant Horizons 3.0.3 on a client: its LODs are drawn behind the view's chunks, as its window shows them, also from a camera away from the player; with a shader pack on, LODs in pictures have no face shading
-  - with Sable: sublevels' plot chunks, and the block entities and entities in them, are drawn with their pose, `renderPose` on a client and `logicalPose` on a server; mobs and players riding a sublevel are drawn where Sable carries them
-    - name tags on a sublevel face the camera
-    - plot faces are shaded by the way they face in the world; on a server the shade is baked when a plot section is meshed, and a sublevel's sections are meshed again after it turns 2 degrees
-- `install`: Mojang version manifest -> client jar, libraries, asset index and objects, each checked against its SHA-1
-  - `Installer.mojang(root).install("1.21.1") -> Installation(version, classpath, mainClass, assetsFolder, assetIndex)`
-  - `plan(version) -> InstallPlan(installation, files)` and `download(files)` as separate steps; a file already on disk with the right SHA-1 is kept
-  - layout under root: `versions/V/V.json`, `versions/V/V.jar`, `libraries/...`, `assets/indexes`, `assets/objects`
-  - vanilla only; library rules by OS, feature-gated libraries left out
-- `client-sessions`: the client adapter shared by `client` and `client-companion`
-  - `ClientAdapter.start()` registers the extensions found, `JoinedServerSession` on login and logout, and the client views' tick; `startHttp(port, gameFolder)` starts the HTTP endpoint
-  - `JoinedServerSession`: one per server this client joins, through quick play, the connect screen or an integrated server, from login until it disconnects
-- `client`: windowless client, package `client.windowless`
-  - no window: GLFW on its null platform, the window has no context, a surfaceless Mesa EGL context stands in; no buffer swap, no draw to the missing screen
-  - needs `earlyWindowControl = false` in `config/fml.toml`, or it stops at start
-  - the world and GUI are not drawn while in a level; pictures still are
-  - HTTP endpoint when `-Dheadlessmc.http.port` is set; token in `http-token` in the game folder
-  - `client` run: `-Pusername=NAME` and `-Pjoin=HOST:PORT` join at start through quick play; offline-mode servers only
-  - never loads the sound engine
-- `client-companion`: `headlessmc-companion-VERSION.jar` for a normal windowed NeoForge 1.21.1 client; `./gradlew :client-companion:jar`, the jar in `client-companion/build/libs`
-  - one jar to put in `mods`; `api`, `session`, `http`, `render` and `client-sessions` are nested in it
-  - no window changes: the game draws its own frames; pictures draw on the render thread between its frames, into their own framebuffer
-  - HTTP endpoint on by default, `127.0.0.1` only; `enabled` and `port` in `config/headlessmc_companion-client.toml`, `-Dheadlessmc.http.port` overrides the port
-  - `port` 0 picks a free port; the port in use is in `http-port` in the game folder, the token in `http-token`; `http-port` is removed on exit
-  - sessions: one per joined server and one for an integrated server
-  - dev run: `./gradlew :client-companion:runClient`
-- `server`: server adapter; level sessions, the HTTP endpoint
-- `tests`: every check that is not a unit test; loaded by the `server` and `client` runs, part of no adapter
-  - `ContractChecks`: two checks a session with a player runs through the API alone
-  - `tests.server`: GameTests in the `stone_floor` structure: `LevelPictureGameTests`, `UnloadedChunkGameTests`, and `CreateGameTests` when Create is loaded; `ServerGameTests` registers them on the dedicated server only
-  - `tests.client`: `ContractChecksOnJoin`; the `client` run with `-PcontractChecks` runs the contract checks once joined; results in the client log
-  - `ViewMeasurement`: with `-Dheadlessmc.measureViewSeconds=N` in the game's JVM options, the server at its first tick and the client once in a level stream an 854x480 view at 30 frames per second, circling spawn, for N seconds
-    - logs `FrameStatistics` every second; saves the frames at seconds 5, 15 and 30 to `level-pictures/view-measurement`
-- `client` and `server` ship a `META-INF/services/lt.tsx.headlessmc.api.Extension` listing every extension they run
-- `render` ships one listing its own extension in `src/nested/resources`, which only the nested jar in `client-companion` contains; `client-companion` ships none
+| module | holds |
+| --- | --- |
+| `render` | level views, cameras, frames |
+| `http` | HTTP endpoint |
+| `server` | dedicated server mod |
+| `client` | windowless client mod |
+| `client-companion` | mod jar for a windowed client |
+| `tests` | GameTests, client checks, stream measurement |
+| `install` | vanilla Minecraft downloader |
 
-## Contract
+## API
 
-- `read`, `unwrap` and `registered` may be called from any thread
-- Handlers run on the session's game thread: the server thread for levels, the client main thread on the client
-- `read` blocks until the value is ready
-  - on the game thread it throws `IllegalStateException`
-  - a session that does not support the key throws `UnsupportedOperationException`, a closed one `IllegalStateException`
-  - `Picture` is a view that draws one frame once every section in sight is copied, meshed and uploaded; copying starts at the end of the first server tick, or client tick on a client, after `read` was called
-  - closing the session fails reads that are waiting
-- Objects from `unwrap`, such as `LocalPlayer` and `ServerLevel`, are only safe to use on the game thread
-- Sessions
-  - level: named by dimension id, such as `minecraft:overworld`; unwraps `ServerLevel`, `MinecraftServer`, `RegistryAccess`; supports `Picture` with a camera
-  - joined server, on the client: named after the player; unwraps `RegistryAccess`, `ClientLevel`, `LocalPlayer`, `Player`, `Minecraft`; supports `Picture`; closes when the client disconnects
+```java
+LevelView view = LevelView.open(level);
+LevelCamera camera = view.createCamera(new CameraPose(8, 67, -260, 0, 20), 854, 480);
+camera.render()
+    .thenApply(frame -> PngEncoding.encode(frame.pixels()))
+    .whenComplete((png, failure) -> view.close());
+```
 
-## HTTP endpoint
+### LevelView
 
-- `http://127.0.0.1:PORT/`, port from `-Dheadlessmc.http.port`; the server defaults to 25613, the windowless client starts no endpoint without it, the companion picks a free port
-- Every request needs `Authorization: Bearer TOKEN`; the token is in `http-token` in the server or client game folder, created with mode 0600 on first start
-- A non-local `Origin` gets 403, a missing or wrong token 401, an unknown path 404, a method other than `GET` 405 with `Allow`, a bad parameter 400
-- A failed request answers `{"error": "one plain line"}` with its status; failures other than bad arguments log their stack trace in the game log
-- Requests name their session with `session`; it may be left out while one session exists
+```
+LevelView.open(Level) -> LevelView
+LevelView.createCamera(CameraPose, int width, int height) -> LevelCamera
+LevelView.createCamera(CameraPose, int width, int height, LevelViewOptions) -> LevelCamera
+LevelView.level() -> Level
+LevelView.isClosed() -> boolean
+LevelView.close()
+```
 
-### Generated routes
+- takes a `ServerLevel` or a `ClientLevel`; open it on that level's thread
+- its cameras share the copied chunk sections and their meshes
+- on a server it loads and generates no chunk
+  - chunks out of memory are read from disk
+  - chunks never generated are drawn empty
+- on a client it draws the chunks the client has loaded, and closes when the client leaves the level
+- `close` closes its cameras
 
-- `GET /`: `{sessions: [{name, reads}], routes: [{method, path, description, query}]}`
-- `GET /KEY`: one per registered key, by snake case name; the record's components as query parameters, nested records flattened to their leaves: `GET /picture?x=&y=&z=&yaw=&pitch=[&width=&height=&brightness=&fieldOfView=&distanceInChunks=&smoothLighting=]` answers `image/png`, its size in `X-Image-Size`
-  - without `x`, `y`, `z`, `yaw` and `pitch` the picture is from the session player's eyes
-  - `width`, `height` and the options take the defaults of `@Default`
+### LevelCamera
+
+```
+LevelCamera.render() -> CompletableFuture<RenderedFrame>
+LevelCamera.moveTo(CameraPose)
+LevelCamera.startStreaming(int framesPerSecond, Consumer<RenderedFrame>)
+LevelCamera.stopStreaming()
+LevelCamera.takeStatistics() -> FrameStatistics
+LevelCamera.pose() -> CameraPose
+LevelCamera.width() -> int
+LevelCamera.height() -> int
+LevelCamera.options() -> LevelViewOptions
+LevelCamera.isClosed() -> boolean
+LevelCamera.close()
+```
+
+- width and height 1..4096
+- `moveTo` may be called from any thread
+- `render` draws from the pose at the time of the call, once everything in sight is ready
+- closing fails the renders still waiting
+- streaming
+  - 1..240 frames per second, one stream per camera
+  - frames arrive in order on one delivery thread
+  - a frame is dropped if the one before it is still waiting to be drawn
+- `takeStatistics` counts since the last call
+
+### Values
+
+```
+RenderedFrame.width() -> int
+RenderedFrame.height() -> int
+RenderedFrame.pixels() -> Image
+Image(int width, int height, byte[] rgba)
+CameraPose(double x, double y, double z, float yaw, float pitch)
+LevelViewOptions(float brightness, float fieldOfView, int distanceInChunks, boolean smoothLighting)
+LevelViewOptions.DEFAULT -> LevelViewOptions
+FrameStatistics(int framesDrawn, int framesDropped, double drawMillisAverage, double drawMillisMax,
+    int gameTicks, double tickMillisAverage, double tickMillisMax,
+    double tickCpuMillisAverage, double tickCpuMillisMax)
+PngEncoding.encode(Image) -> byte[]
+LevelViews.setClientLoopFollowsStreams(boolean)
+```
+
+- `Image`: RGBA, top row first, opaque
+- `CameraPose`: the eye; yaw 0 looks south, 90 west; pitch 90 looks down
+- ranges and defaults of `LevelViewOptions` are those of [`GET /picture`](#get-picture)
+- `PngEncoding` is in `http`
+- `setClientLoopFollowsStreams(true)` lets a client's loop run faster while a camera streams; the windowless client turns it on
+
+### Installer
+
+```
+Installer.mojang(Path root) -> Installer
+Installer.install(String version) -> Installation
+Installer.plan(String version) -> InstallPlan
+Installer.download(List<RemoteFile>)
+Installation(String version, List<Path> classpath, String mainClass, Path assetsFolder, String assetIndex)
+```
+
+- client jar, libraries and assets, each checked against its SHA-1
+- a file already there with the right SHA-1 is kept
+
+## HTTP
+
+| runs in | port |
+| --- | --- |
+| server | 25613 |
+| windowless client | none, no endpoint |
+| companion | a free one |
+
+- `-Dheadlessmc.http.port=N` sets the port
+- listens on `127.0.0.1`
+- every request needs `Authorization: Bearer TOKEN`
+  - the token is in `http-token` in the game folder, written on first start, mode 0600
+- the port in use is in `http-port` next to it
+- an `Origin` header, if sent, must be `localhost`, `127.0.0.1` or `[::1]`
+- errors are `{"error": "..."}`
+
+| status | |
+| --- | --- |
+| 401 | missing or wrong token |
+| 403 | other `Origin` |
+| 404 | unknown path |
+| 405 | method other than `GET` |
+
+### GET /
+
+```json
+{"sessions": [{"name": "minecraft:overworld"}]}
+```
+
+- what can be pictured
+- server: one per dimension
+- client: the player's name while joined to a server
+
+### GET /picture
+
+Answers `image/png`, with `X-Image-Size: WIDTHxHEIGHT`.
+
+| parameter | value | default |
+| --- | --- | --- |
+| `session` | a name from `GET /` | the only one |
+| `x`, `y`, `z` | eye position in blocks | the player's eyes |
+| `yaw` | degrees, 0 south, 90 west | the player's eyes |
+| `pitch` | -90..90, 90 down | the player's eyes |
+| `width` | 1..4096, whole | 854 |
+| `height` | 1..4096, whole | 480 |
+| `brightness` | 0..1, Moody to Bright | 1 |
+| `fieldOfView` | 30..110, vertical degrees | 70 |
+| `distanceInChunks` | 2..32, whole | 6 |
+| `smoothLighting` | `true` or `false` | `true` |
+
+- `session` may be left out while there is only one; a server also takes `overworld` for `minecraft:overworld`
+- `x`, `y`, `z`, `yaw`, `pitch`: all five or none, and a server needs them
+
+| status | |
+| --- | --- |
+| 400 | bad, unknown or repeated parameter; `session` needed; no camera on a server |
+| 404 | no such session, or none yet |
+| 500 | the picture failed, stack trace in the game log |
+
+## Running
+
+Drawing on a server or a windowless client needs Linux with Mesa EGL.
+
+### Server
+
+- `./gradlew :server:runServer`, game folder `server/run`
+- the run copies `server/defaultconfigs` into `server/run/defaultconfigs`
+
+### Windowless client
+
+- set `earlyWindowControl = false` in `client/run/config/fml.toml`
+- `./gradlew :client:runClient -Pusername=NAME -Pjoin=HOST:PORT`, offline-mode servers
+- for the endpoint, put `-Dheadlessmc.http.port=N` in `JDK_JAVA_OPTIONS`
+- the run copies `client/defaultconfigs` into `client/run/defaultconfigs`
+
+### Companion
+
+- `./gradlew :client-companion:jar`
+- put `client-companion/build/libs/headlessmc-companion-0.1.0.jar` in `mods`
+- `config/headlessmc_companion-client.toml`
+
+| key | default | |
+| --- | --- | --- |
+| `enabled` | `true` | serve the endpoint |
+| `port` | `0` | 0 picks a free port |
+
+- `./gradlew :client-companion:runClient` for a development client
 
 ## Checks
 
-- `./gradlew test`: unit tests; `-Poffline=true` skips the one real Mojang download
-- GameTests: `./gradlew build :server:createServerLaunchScript :server:prepareServerRun`, run `server/build/moddev/runServer.sh` in `server/run`, then `/test runall` on its console; the console logs failures only
-- Contract checks on the client, offline mode on 127.0.0.1 only
-  - server: copy a world into `server/run/NAME`, set `level-name=NAME` in `server/run/server.properties` with `online-mode=false` and `server-ip=127.0.0.1`, `./gradlew :server:runServer`
-  - `server` copies `server/defaultconfigs` into `server/run/defaultconfigs`: no LAN advertising, no Sable UDP pipeline; NeoForge takes a file from there only when `server/run/config` has none
-  - `client` copies `client/defaultconfigs` into `client/run/defaultconfigs` the same way: Flywheel off
-  - client folder: `earlyWindowControl = false` in `client/run/config/fml.toml`, `soundCategory_master:0.0` in `client/run/options.txt`
-  - client: `env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=$(mktemp -d) ALSOFT_DRIVERS=null ./gradlew --no-daemon :client:runClient -Pusername=NAME -Pjoin=127.0.0.1:PORT -PcontractChecks`
+- `./gradlew build`: unit tests
+  - `-Poffline=true` skips the one download from Mojang
+- GameTests
+  - `./gradlew build :server:createServerLaunchScript :server:prepareServerRun`
+  - `server/build/moddev/runServer.sh`, then `/test runall` on its console
+  - only failures are logged
+  - the Create test runs when Create is installed
+- client checks
+  - add `-PcontractChecks` to the windowless client run
   - `Contract checks finished` in `client/run/logs/latest.log`
-- Companion: `./gradlew :client-companion:jar`; with the jar in the `mods` of a game folder, `headlessmc call GAMEFOLDER picture '{...}'` reads `http-port` and `http-token` there
+- stream measurement
+  - `-Dheadlessmc.measureViewSeconds=N`, on a server or a windowless client
+  - streams 854x480 at 30 frames per second, circling spawn, and logs `FrameStatistics` each second
+  - frames at seconds 5, 15 and 30 go to `level-pictures/view-measurement`
