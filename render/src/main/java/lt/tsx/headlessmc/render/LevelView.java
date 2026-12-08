@@ -35,7 +35,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -51,8 +50,6 @@ public final class LevelView implements AutoCloseable {
     private static final long UPLOAD_BUDGET_NANOS_PER_TASK = 3_000_000;
     private static final int QUEUED_SECTIONS = 64;
     private static final float RESHADE_AFTER_TURN_COS = (float) Math.cos(Math.toRadians(2.0) / 2.0);
-    private static final TicketType<Integer> CHUNK_TICKET = TicketType.create("headlessmc_view", Integer::compareTo);
-    private static final AtomicInteger NEXT_TICKET = new AtomicInteger();
     private static final AtomicLong NEXT_MESH_VERSION = new AtomicLong();
     private static volatile long lastServerTickEndNanos;
     private static volatile float serverEntitiesPartialTick = 1.0F;
@@ -61,12 +58,12 @@ public final class LevelView implements AutoCloseable {
     );
 
     final Level level;
+    private final ViewColumns columns;
     private final int width;
     private final int height;
     private final LevelViewOptions options;
     private final Executor renderThread;
     private final @Nullable CompletableFuture<Image> onlyFrame;
-    private final int ticket = NEXT_TICKET.getAndIncrement();
     private final Queue<Long> changedSections = new ConcurrentLinkedQueue<>();
     private final Queue<SectionPos> meshQueue = new ConcurrentLinkedQueue<>();
     private final Queue<MeshedSection> meshed = new ConcurrentLinkedQueue<>();
@@ -89,7 +86,6 @@ public final class LevelView implements AutoCloseable {
     private final LongSet meshedColumns = new LongOpenHashSet();
     private final LongSet meshPending = new LongOpenHashSet();
     private final Long2ObjectMap<Quaternionf> rotationShadedFor = new Long2ObjectOpenHashMap<>();
-    private @Nullable ChunkPos ticketCentre;
     private boolean onlyFrameRequested;
 
     private @Nullable LevelViewRenderer renderer;
@@ -99,6 +95,7 @@ public final class LevelView implements AutoCloseable {
     ) {
         if (width < 1 || width > Picture.MAX_SIZE || height < 1 || height > Picture.MAX_SIZE) throw new IllegalArgumentException("view size must be within 1..4096");
         this.level = level;
+        this.columns = ViewColumns.of(level);
         this.camera = camera;
         this.width = width;
         this.height = height;
@@ -183,43 +180,34 @@ public final class LevelView implements AutoCloseable {
     void tick() {
         long start = System.nanoTime();
         long startCpu = THREADS.getCurrentThreadCpuTime();
+        columns.readLevel(() -> readChanges(start));
+        counters.gameTicked(System.nanoTime() - start, THREADS.getCurrentThreadCpuTime() - startCpu);
+    }
+
+    private void readChanges(long tickStart) {
         Camera camera = this.camera;
         BlockPos eye = BlockPos.containing(camera.x(), camera.y(), camera.z());
         ChunkPos centre = new ChunkPos(eye);
         if (copies == null) copies = new SectionCopies(level, eye);
-        keepChunksLoaded(centre);
         forgetColumnsOutside(centre);
+        columns.forgetOutside(centre, copyDistanceInChunks());
+        copiedColumns.removeIf((long column) -> plots.at(column) == null && columns.isOutdated(column));
         copyChangedSections();
         copySubLevelPlots(camera);
-        boolean everyColumnCopied = copyNewColumns(centre, start);
+        boolean everyColumnCopied = copyNewColumns(centre, tickStart);
         markCompleteColumnsForMeshing(centre);
         queueNearestForMeshing(camera);
         lighting = LevelLighting.of(level, options.brightness());
         sky = LevelSky.of(level, camera, options.distanceInChunks());
         boolean drawOnlyFrameNow = onlyFrame != null && !onlyFrameRequested && everyColumnCopied && meshPending.isEmpty() && meshQueue.isEmpty() && sectionsMeshing.get() == 0;
         if (!level.isClientSide() && (stream != null || drawOnlyFrameNow)) {
-            serverParticles.tick(level, camera, options.distanceInChunks());
+            serverParticles.tick(columns, camera, options.distanceInChunks());
         }
         if (drawOnlyFrameNow && !level.isClientSide()) tessellateServerEntities(1.0F);
         if (drawOnlyFrameNow) {
             onlyFrameRequested = true;
             renderThread.execute(this::drawOnlyFrame);
         }
-        counters.gameTicked(System.nanoTime() - start, THREADS.getCurrentThreadCpuTime() - startCpu);
-    }
-
-    void releaseChunks() {
-        if (ticketCentre != null && level instanceof ServerLevel server) {
-            server.getChunkSource().removeRegionTicket(CHUNK_TICKET, ticketCentre, copyDistanceInChunks(), ticket);
-        }
-        ticketCentre = null;
-    }
-
-    private void keepChunksLoaded(ChunkPos centre) {
-        if (!(level instanceof ServerLevel server) || centre.equals(ticketCentre)) return;
-        server.getChunkSource().addRegionTicket(CHUNK_TICKET, centre, copyDistanceInChunks(), ticket);
-        releaseChunks();
-        ticketCentre = centre;
     }
 
     private static int chunkDistance(long column, ChunkPos centre) {
@@ -249,7 +237,7 @@ public final class LevelView implements AutoCloseable {
             LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
             if (chunk == null) continue;
             SubLevelPlot plot = plots.at(column);
-            copies.copySection(plot == null ? level.getLightEngine() : plot.light(), chunk, y);
+            copies.copySection(SectionLight.of(plot == null ? level.getLightEngine() : plot.light()), chunk, y);
             if (meshedColumns.contains(column)) markForMeshing(section);
         }
     }
@@ -265,13 +253,14 @@ public final class LevelView implements AutoCloseable {
         boolean everyColumnCopied = true;
         for (ChunkPos column : missing) {
             if (System.nanoTime() - tickStart > COPY_BUDGET_NANOS_PER_TICK) return false;
-            LevelChunk chunk = level.getChunkSource().getChunkNow(column.x, column.z);
-            if (chunk == null) {
+            if (!columns.copy(copies, column)) {
                 if (level instanceof ServerLevel) everyColumnCopied = false;
                 continue;
             }
-            copies.copyColumn(level.getLightEngine(), chunk);
             copiedColumns.add(column.toLong());
+            if (meshedColumns.contains(column.toLong())) {
+                for (int y = copies.minSection(); y < copies.maxSection(); y++) markForMeshing(SectionPos.asLong(column.x, y, column.z));
+            }
         }
         return everyColumnCopied;
     }
@@ -301,7 +290,7 @@ public final class LevelView implements AutoCloseable {
         for (SubLevelPlot plot : SubLevelPlots.inLevel(level, 1.0F)) {
             if (!plot.worldBounds().intersects(range)) continue;
             inRange.add(plot);
-            for (LevelChunk chunk : plot.chunks()) if (copiedColumns.add(chunk.getPos().toLong())) copies.copyColumn(plot.light(), chunk);
+            for (LevelChunk chunk : plot.chunks()) if (copiedColumns.add(chunk.getPos().toLong())) copies.copyColumn(SectionLight.of(plot.light()), chunk);
         }
         if (bakesPlotShade()) for (SubLevelPlot plot : inRange) reshadeIfTurned(plot);
         SubLevelPlots current = SubLevelPlots.of(inRange);
@@ -429,7 +418,7 @@ public final class LevelView implements AutoCloseable {
 
     private void tessellateServerEntities(float partialTick) {
         serverEntitiesPartialTick = partialTick;
-        offerEntities(EntityMeshes.tessellate(level, camera, width, height, options, partialTick, plots));
+        offerEntities(EntityMeshes.tessellate(columns, camera, width, height, options, partialTick, plots));
     }
 
     private void tessellateServerEntitiesForFrame(MinecraftServer server) {
@@ -437,7 +426,8 @@ public final class LevelView implements AutoCloseable {
         long startCpu = THREADS.getCurrentThreadCpuTime();
         try {
             if (closed || !LevelViews.serverRenderThreadStarted()) return;
-            tessellateServerEntities(Math.min(1.0F, (start - lastServerTickEndNanos) / (float) server.tickRateManager().nanosecondsPerTick()));
+            float partialTick = Math.min(1.0F, (start - lastServerTickEndNanos) / (float) server.tickRateManager().nanosecondsPerTick());
+            columns.readLevel(() -> tessellateServerEntities(partialTick));
         } catch (RuntimeException e) {
             LOGGER.error("A level view failed on the game thread", e);
             fail(e);
@@ -508,7 +498,7 @@ public final class LevelView implements AutoCloseable {
         if (level.isClientSide()) {
             float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
             plots = SubLevelPlots.of(SubLevelPlots.inLevel(level, partialTick));
-            offerEntities(EntityMeshes.tessellate(level, camera, width, height, options, partialTick, plots));
+            offerEntities(EntityMeshes.tessellate(columns, camera, width, height, options, partialTick, plots));
         }
         renderer.forgetSectionsOutside(SectionPos.of(BlockPos.containing(camera.x(), camera.y(), camera.z())), options.distanceInChunks(), plots);
         EntityMeshes entities = tessellatedEntities.getAndSet(null);

@@ -15,6 +15,7 @@ public final class ServerGameTests {
     @SubscribeEvent
     public static void register(RegisterGameTestsEvent event) {
         event.register(LevelPictureGameTests.class);
+        event.register(UnloadedChunkGameTests.class);
         if (ModList.get().isLoaded("create")) event.register(CreateGameTests.class);
     }
 }

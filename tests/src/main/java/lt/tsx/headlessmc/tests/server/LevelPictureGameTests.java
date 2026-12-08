@@ -10,7 +10,6 @@ import lt.tsx.headlessmc.api.Image;
 import lt.tsx.headlessmc.render.Camera;
 import lt.tsx.headlessmc.render.Picture;
 import lt.tsx.headlessmc.server.HeadlessMcServer;
-import lt.tsx.headlessmc.server.ServerSessions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -47,7 +46,7 @@ public final class LevelPictureGameTests {
         helper.startSequence()
             .thenExecute(() -> {
                 helper.getLevel().addFreshEntity(hook);
-                image.set(pictureOf(helper.getLevel(), picture));
+                image.set(GameTestSupport.pictureOf(helper.getLevel(), picture));
             })
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, image.get(), "picture with a fishing line"))
             .thenExecute(hook::discard)
@@ -62,13 +61,13 @@ public final class LevelPictureGameTests {
         AtomicReference<CompletableFuture<Image>> withoutFrame = new AtomicReference<>();
         AtomicReference<CompletableFuture<Image>> withFrame = new AtomicReference<>();
         helper.startSequence()
-            .thenExecute(() -> withoutFrame.set(pictureOf(level, picture)))
+            .thenExecute(() -> withoutFrame.set(GameTestSupport.pictureOf(level, picture)))
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, withoutFrame.get(), "picture without the frame"))
             .thenExecute(() -> {
                 ItemFrame frame = new ItemFrame(level, framePos, Direction.UP);
                 frame.setItem(MapItem.create(level, framePos.getX(), framePos.getZ(), (byte) 0, true, false));
                 level.addFreshEntity(frame);
-                withFrame.set(pictureOf(level, picture));
+                withFrame.set(GameTestSupport.pictureOf(level, picture));
             })
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, withFrame.get(), "picture with the frame"))
             .thenExecute(() -> helper.assertFalse(
@@ -85,12 +84,12 @@ public final class LevelPictureGameTests {
         AtomicReference<CompletableFuture<Image>> withoutHead = new AtomicReference<>();
         AtomicReference<CompletableFuture<Image>> withHead = new AtomicReference<>();
         helper.startSequence()
-            .thenExecute(() -> withoutHead.set(pictureOf(level, picture)))
+            .thenExecute(() -> withoutHead.set(GameTestSupport.pictureOf(level, picture)))
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, withoutHead.get(), "picture without the head"))
             .thenExecute(() -> {
                 level.setBlockAndUpdate(headPos, Blocks.PLAYER_HEAD.defaultBlockState());
                 ((SkullBlockEntity) level.getBlockEntity(headPos)).setOwner(new ResolvableProfile(new GameProfile(UUID.nameUUIDFromBytes(new byte[] {7}), "headlessmc")));
-                withHead.set(pictureOf(level, picture));
+                withHead.set(GameTestSupport.pictureOf(level, picture));
             })
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, withHead.get(), "picture with the head"))
             .thenExecute(() -> helper.assertFalse(
@@ -99,15 +98,11 @@ public final class LevelPictureGameTests {
             .thenSucceed();
     }
 
-    private static CompletableFuture<Image> pictureOf(ServerLevel level, Picture picture) {
-        return CompletableFuture.supplyAsync(() -> ServerSessions.level(level).read(picture), runnable -> Thread.ofPlatform().name("Level picture").daemon().start(runnable));
-    }
-
     @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
     public static void levelSessionTakesPicture(GameTestHelper helper) {
         Vec3 eye = GameTestSupport.onFloor(helper, 1.5, 1.5).add(0, 1.6, 0);
         Picture picture = new Picture(Optional.of(new Camera(eye.x, eye.y, eye.z, 0.0F, 30.0F)), 32, 18, Optional.empty());
-        CompletableFuture<Image> image = pictureOf(helper.getLevel(), picture);
+        CompletableFuture<Image> image = GameTestSupport.pictureOf(helper.getLevel(), picture);
         helper.startSequence()
             .thenWaitUntil(() -> {
                 GameTestSupport.assertFinished(helper, image, "level picture");

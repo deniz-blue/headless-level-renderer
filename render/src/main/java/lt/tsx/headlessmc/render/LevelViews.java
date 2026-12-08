@@ -93,7 +93,6 @@ public final class LevelViews {
     private static void tick(LevelView view) {
         if (view.isClosed()) {
             OPEN.remove(view);
-            view.releaseChunks();
             return;
         }
         try {

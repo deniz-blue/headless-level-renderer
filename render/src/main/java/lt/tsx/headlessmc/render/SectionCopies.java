@@ -22,7 +22,6 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
-import net.minecraft.world.level.lighting.LayerLightEventListener;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import org.jetbrains.annotations.Nullable;
@@ -73,21 +72,20 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
         return maxSection;
     }
 
-    void copyColumn(LevelLightEngine light, LevelChunk chunk) {
+    void copyColumn(SectionLight light, LevelChunk chunk) {
         for (int y = minSection; y < maxSection; y++) copySection(light, chunk, y);
     }
 
-    void copySection(LevelLightEngine light, LevelChunk chunk, int sectionY) {
+    void copySection(SectionLight light, LevelChunk chunk, int sectionY) {
         LevelChunkSection section = chunk.getSections()[sectionY - minSection];
         SectionPos pos = SectionPos.of(chunk.getPos(), sectionY);
-        DataLayer blockLight = light.getLayerListener(LightLayer.BLOCK).getDataLayerData(pos);
+        DataLayer blockLight = light.data(LightLayer.BLOCK, pos);
         DataLayer skyLight = null;
         boolean fromAbove = false;
         if (hasSkyLight) {
-            LayerLightEventListener sky = light.getLayerListener(LightLayer.SKY);
             // SkyLightSectionStorage: a section with no light data takes the bottom row of the nearest section above that has some, else full light.
             for (int y = sectionY; y <= maxSection && skyLight == null; y++) {
-                DataLayer layer = sky.getDataLayerData(SectionPos.of(chunk.getPos(), y));
+                DataLayer layer = light.data(LightLayer.SKY, SectionPos.of(chunk.getPos(), y));
                 if (layer != null) {
                     skyLight = layer.copy();
                     fromAbove = y != sectionY;

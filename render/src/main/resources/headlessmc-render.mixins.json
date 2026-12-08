@@ -12,6 +12,7 @@
   ],
   "server": [
     "GameRendererMixin",
+    "LevelDetachedLightMixin",
     "LevelParticleRecordingMixin",
     "LivingEntityRendererMixin",
     "MapInstanceMixin",

@@ -25,12 +25,17 @@ NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a w
     - a client view closes when the client leaves its level
     - `LevelViews.setClientLoopFollowsStreams(true)`: while a client view streams, the client's loop runs at up to four times the stream's frame rate; off by default, the windowless client turns it on
     - a client picture saves and restores the game's lightmap, culling frustum, entity and block entity dispatcher cameras, framebuffer binding and viewport
-  - a view copies a section once when it comes into range and again when a block or its light changes; each game tick spends at most 3 ms copying new columns
+  - a view copies a section once when it comes into range and again when a block or its light changes, on a server also when its chunk is loaded or unloaded; each game tick spends at most 3 ms copying new columns
   - sections are meshed on a worker pool and kept on the GPU between frames; a frame draws them and reads its pixels back without waiting for the GPU
-  - on a server level: the chunks a view needs are loaded through the level's chunk source, generated if they never were, and a chunk ticket keeps them loaded while the view is open
+  - on a server level a view changes nothing: it loads and generates no chunk and holds no chunk ticket
+    - chunks in memory are read from the level
+    - chunks only on disk are read from the region files, with their block entities, entities and saved light, into copies that are never added to the level
+    - chunks never generated, or saved before full status, are drawn empty
+    - while a view reads, chunk lookups on the server thread answer from those without loading, and the level's random is the view's own
+    - block entities and entities read from disk have not ticked: what only ticking works out, such as a beacon's beam, is missing, and mounted mobs are drawn standing
   - on a joined client: only the chunks the client has loaded
   - heights, biome colours without blending between biomes, light, sky and fog come from the level as vanilla computes them; no sun, moon, stars or clouds
-  - entities and block entities: Minecraft's own renderers, from the live level, tessellated on the level's thread and drawn on the render thread
+  - entities and block entities: Minecraft's own renderers, from the level and a server view's copies of disk chunks, tessellated on the level's thread and drawn on the render thread
     - on a client: tessellated each frame
     - on a server: a stream tessellates them on the game thread between ticks, once per frame, placed by the time since the last tick; a picture draws them as they stand after the tick
     - an entity or block entity type whose renderer throws is logged once and skipped by every view after that
@@ -39,7 +44,6 @@ NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a w
   - particles on a server: each view runs blocks' `animateTick` around its own camera and draws the torch flames, soul fire flames, small flames, smoke and campfire smoke it spawns; no other particle types
     - a view's first frame shows particles as after 100 ticks
     - a block whose `animateTick` throws is logged once and skipped by every server view after that
-    - some blocks' `animateTick` draws from the level's random, which an open server view advances
   - on a server:
     - graphics mode from `options.txt` in the server folder, Fancy without one
     - mods' blocks are drawn from the mods' resource packs; mods' entities and block entity renderers are not drawn and mods' model events do not run, except Create's
@@ -79,7 +83,7 @@ NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a w
 - `server`: server adapter; level sessions, the HTTP endpoint
 - `tests`: every check that is not a unit test; loaded by the `server` and `client` runs, part of no adapter
   - `ContractChecks`: two checks a session with a player runs through the API alone
-  - `tests.server`: GameTests in the `stone_floor` structure: `LevelPictureGameTests`, and `CreateGameTests` when Create is loaded; `ServerGameTests` registers them on the dedicated server only
+  - `tests.server`: GameTests in the `stone_floor` structure: `LevelPictureGameTests`, `UnloadedChunkGameTests`, and `CreateGameTests` when Create is loaded; `ServerGameTests` registers them on the dedicated server only
   - `tests.client`: `ContractChecksOnJoin`; the `client` run with `-PcontractChecks` runs the contract checks once joined; results in the client log
   - `ViewMeasurement`: with `-Dheadlessmc.measureViewSeconds=N` in the game's JVM options, the server at its first tick and the client once in a level stream an 854x480 view at 30 frames per second, circling spawn, for N seconds
     - logs `FrameStatistics` every second; saves the frames at seconds 5, 15 and 30 to `level-pictures/view-measurement`

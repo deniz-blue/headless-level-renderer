@@ -48,7 +48,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
     record Mesh(RenderType type, MeshData data, ByteBufferBuilder memory) {
     }
 
-    static EntityMeshes tessellate(Level level, Camera camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots) {
+    static EntityMeshes tessellate(ViewColumns columns, Camera camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots) {
         Minecraft minecraft = Minecraft.getInstance();
         Frustum cullingFrustum = minecraft.levelRenderer == null ? null : minecraft.levelRenderer.cullingFrustum;
         net.minecraft.client.Camera entityCamera = minecraft.getEntityRenderDispatcher().camera;
@@ -56,7 +56,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         net.minecraft.client.Camera blockEntityCamera = minecraft.getBlockEntityRenderDispatcher().camera;
         try {
             while (true) {
-                EntityMeshes meshes = LevelViewDrawing.callWithEntityLight(FaceShading.of(level), () -> tessellateSkippingFailedTypes(level, camera, width, height, options, partialTick, plots));
+                EntityMeshes meshes = LevelViewDrawing.callWithEntityLight(FaceShading.of(columns.level()), () -> tessellateSkippingFailedTypes(columns, camera, width, height, options, partialTick, plots));
                 if (meshes != null) return meshes;
             }
         } finally {
@@ -92,8 +92,9 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
     }
 
     private static EntityMeshes tessellateSkippingFailedTypes(
-        Level level, Camera camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots
+        ViewColumns viewColumns, Camera camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots
     ) {
+        Level level = viewColumns.level();
         Minecraft minecraft = Minecraft.getInstance();
         EntityRenderDispatcher entityRenderers = minecraft.getEntityRenderDispatcher();
         BlockEntityRenderDispatcher blockEntityRenderers = minecraft.getBlockEntityRenderDispatcher();
@@ -110,7 +111,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
             (centre.x - distance) * 16, level.getMinBuildHeight(), (centre.z - distance) * 16,
             (centre.x + distance + 1) * 16, level.getMaxBuildHeight(), (centre.z + distance + 1) * 16
         );
-        for (Entity entity : level.getEntities((Entity) null, area, entity -> true)) {
+        for (Entity entity : viewColumns.entities(area)) {
             if (FAILED_ENTITY_TYPES.contains(entity.getType()) || entityRenderers.getRenderer(entity) == null) continue;
             if (entity.getBoundingBox().contains(eye)) continue;
             try {
@@ -141,7 +142,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         }
         columns.addAll(plots.columns());
         for (long column : columns) {
-            LevelChunk chunk = level.getChunkSource().getChunkNow(ChunkPos.getX(column), ChunkPos.getZ(column));
+            LevelChunk chunk = viewColumns.chunk(ChunkPos.getX(column), ChunkPos.getZ(column));
             if (chunk == null) continue;
             for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
                 if (FAILED_BLOCK_ENTITY_TYPES.contains(blockEntity.getType())) continue;

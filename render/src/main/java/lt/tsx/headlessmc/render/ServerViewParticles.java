@@ -62,10 +62,11 @@ public final class ServerViewParticles implements ViewParticles {
         if (recording != null) recording.add(new SpawnedParticle(options.getType(), x, y, z, xSpeed, ySpeed, zSpeed));
     }
 
-    void tick(Level level, Camera camera, int distanceInChunks) {
+    void tick(ViewColumns columns, Camera camera, int distanceInChunks) {
+        Level level = columns.level();
         if (Minecraft.getInstance().particleEngine == null) return;
         BlockPos eye = BlockPos.containing(camera.x(), camera.y(), camera.z());
-        for (int i = ticked ? 1 : TICKS_BEFORE_FIRST_FRAME; i > 0; i--) step(level, eye, distanceInChunks);
+        for (int i = ticked ? 1 : TICKS_BEFORE_FIRST_FRAME; i > 0; i--) step(columns, eye, distanceInChunks);
         ticked = true;
         List<ParticleQuad> next = new ArrayList<>(particles.size());
         for (SimulatedParticle particle : particles) next.add(particle.quad(level));
@@ -95,7 +96,8 @@ public final class ServerViewParticles implements ViewParticles {
         lightmap.turnOffLightLayer();
     }
 
-    private void step(Level level, BlockPos eye, int distanceInChunks) {
+    private void step(ViewColumns columns, BlockPos eye, int distanceInChunks) {
+        Level level = columns.level();
         particles.removeIf(particle -> !particle.tick(level, random));
         List<SpawnedParticle> spawned = new ArrayList<>();
         RECORDING.set(spawned);
@@ -108,7 +110,7 @@ public final class ServerViewParticles implements ViewParticles {
         } finally {
             RECORDING.remove();
         }
-        smokeFromCampfires(level, eye, distanceInChunks, spawned);
+        smokeFromCampfires(columns, eye, distanceInChunks, spawned);
         for (SpawnedParticle spawn : spawned) {
             if (particles.size() >= MAX_PARTICLES) break;
             SimulatedParticle particle = SimulatedParticle.of(spawn, random);
@@ -134,12 +136,12 @@ public final class ServerViewParticles implements ViewParticles {
     }
 
     // CampfireBlockEntity.particleTick, which only a client ticks, with this view's random in place of the level's.
-    private void smokeFromCampfires(Level level, BlockPos eye, int distanceInChunks, List<SpawnedParticle> spawned) {
+    private void smokeFromCampfires(ViewColumns columns, BlockPos eye, int distanceInChunks, List<SpawnedParticle> spawned) {
         int centreX = eye.getX() >> 4;
         int centreZ = eye.getZ() >> 4;
         for (int chunkX = centreX - distanceInChunks; chunkX <= centreX + distanceInChunks; chunkX++) {
             for (int chunkZ = centreZ - distanceInChunks; chunkZ <= centreZ + distanceInChunks; chunkZ++) {
-                LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+                LevelChunk chunk = columns.chunk(chunkX, chunkZ);
                 if (chunk == null) continue;
                 for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
                     BlockState state = blockEntity.getBlockState();
@@ -348,7 +350,7 @@ public final class ServerViewParticles implements ViewParticles {
                 case CAMPFIRE_SMOKE -> quadSize;
             };
             BlockPos pos = BlockPos.containing(x, y, z);
-            int light = level.hasChunkAt(pos) ? LevelRenderer.getLightColor(level, pos) : 0;
+            int light = LevelRenderer.getLightColor(level, pos);
             if (kind == Kind.FLAME) {
                 int blockLight = Math.min((light & 0xFF) + (int) (Mth.clamp(progress, 0.0F, 1.0F) * 15.0F * 16.0F), 240);
                 light = blockLight | (light >> 16 & 0xFF) << 16;
