@@ -72,33 +72,33 @@ final class FrameReadback implements AutoCloseable {
         PixelBuffer buffer = reading.poll();
         while (!isReady(buffer, WAIT_STEP_NANOS)) Thread.onSpinWait();
         GL32.glDeleteSync(buffer.fence);
-        byte[] bottomUp = new byte[buffer.capacity];
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, buffer.id);
         ByteBuffer mapped = GL30.glMapBufferRange(GL21.GL_PIXEL_PACK_BUFFER, 0, buffer.capacity, GL30.GL_MAP_READ_BIT);
         if (mapped == null) throw new IllegalStateException("could not map a pixel buffer for reading");
-        mapped.get(bottomUp);
+        Image image = new Image(buffer.width, buffer.height, copyTopDownOpaque(mapped, buffer.width, buffer.height));
         GL15.glUnmapBuffer(GL21.GL_PIXEL_PACK_BUFFER);
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
-        int width = buffer.width;
-        int height = buffer.height;
         Consumer<Image> receiver = buffer.receiver;
         buffer.receiver = null;
         free.add(buffer);
-        DELIVERY.execute(() -> receiver.accept(topDownOpaque(bottomUp, width, height)));
+        DELIVERY.execute(() -> receiver.accept(image));
+    }
+
+    private static byte[] copyTopDownOpaque(ByteBuffer bottomUp, int width, int height) {
+        int row = width * BYTES_PER_PIXEL;
+        byte[] rgba = new byte[height * row];
+        for (int y = 0; y < height; y++) {
+            int start = y * row;
+            bottomUp.get((height - 1 - y) * row, rgba, start, row);
+            for (int alpha = start + 3; alpha < start + row; alpha += BYTES_PER_PIXEL) rgba[alpha] = (byte) 0xFF;
+        }
+        return rgba;
     }
 
     private static boolean isReady(PixelBuffer buffer, long timeoutNanos) {
         int status = GL32.glClientWaitSync(buffer.fence, GL32.GL_SYNC_FLUSH_COMMANDS_BIT, timeoutNanos);
         if (status == GL32.GL_WAIT_FAILED) throw new IllegalStateException("waiting for a frame's pixels failed");
         return status == GL32.GL_ALREADY_SIGNALED || status == GL32.GL_CONDITION_SATISFIED;
-    }
-
-    private static Image topDownOpaque(byte[] bottomUp, int width, int height) {
-        int row = width * BYTES_PER_PIXEL;
-        byte[] rgba = new byte[bottomUp.length];
-        for (int y = 0; y < height; y++) System.arraycopy(bottomUp, (height - 1 - y) * row, rgba, y * row, row);
-        for (int alpha = 3; alpha < rgba.length; alpha += BYTES_PER_PIXEL) rgba[alpha] = (byte) 0xFF;
-        return new Image(width, height, rgba);
     }
 
     @Override
