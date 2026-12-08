@@ -61,7 +61,7 @@ class RecordJsonTest {
     }
 
     @Test
-    void eventsWriteOptionalsAsValueOrNull() {
+    void optionalsAreWrittenAsValueOrNull() {
         UUID sender = UUID.fromString("00000000-0000-0000-0000-000000000001");
         assertEquals(JsonParser.parseString("{\"text\":\"hi\",\"sender\":\"" + sender + "\"}"), RecordJson.toJson(new Received("hi", Optional.of(sender))));
         assertEquals(JsonParser.parseString("{\"text\":\"hi\",\"sender\":null}"), RecordJson.toJson(new Received("hi", Optional.empty())));

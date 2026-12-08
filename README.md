@@ -5,14 +5,14 @@ NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a w
 ## Modules
 
 - `api`: interfaces and value records, no Minecraft imports
-  - `Session`: `name()`, `read(Key<V>) -> V`, `subscribe(Class<E>, listener) -> Subscription`, `unwrap(Class<T>) -> Optional<T>`, `registered() -> Registered`
-  - `Key<V>`, `Event`: open marker interfaces
-  - `Registered(keys, events)`; `Subscription.close()`
-  - `Registry`: `onRead`, `publishes`, each with the type a session must unwrap to support it
+  - `Session`: `name()`, `read(Key<V>) -> V`, `unwrap(Class<T>) -> Optional<T>`, `registered() -> Registered`
+  - `Key<V>`: open marker interface
+  - `Registered(keys)`; `Subscription.close()`
+  - `Registry`: `onRead`, with the type a session must unwrap to support the key
   - `Extension`: `register(Registry)`, found with `ServiceLoader`
   - `Image(width, height, rgba)`; `@Description` on records and record components for route text; `@Default("value")` on record components, the value a request that leaves the component out gets
 - `session`: `HandledSession`, the base of both adapters' sessions; `HandlerRegistry`; `Extensions.discover(adapterClass)`, which loads `Extension`s from the module layer of `adapterClass`
-- `http`: the HTTP endpoint and the routes generated from registered keys and events
+- `http`: the HTTP endpoint and the routes generated from registered keys
 - `render`: key `Picture(camera?, width, height, options?)` -> `Image`; no camera means the session player's eyes
   - width and height 1..4096, default 854x480
   - `Camera(x, y, z, yaw, pitch)`: eye position; yaw 0 looks south along +z, 90 west along -x; pitch -90 looks straight up, 90 straight down
@@ -88,15 +88,13 @@ NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a w
 
 ## Contract
 
-- `read`, `subscribe`, `unwrap` and `registered` may be called from any thread
-- Handlers and event sources run on the session's game thread: the server thread for levels, the client main thread on the client
-- a session that does not support the key or event, or is closed, makes `read` and `subscribe` throw `UnsupportedOperationException` or `IllegalStateException`
+- `read`, `unwrap` and `registered` may be called from any thread
+- Handlers run on the session's game thread: the server thread for levels, the client main thread on the client
 - `read` blocks until the value is ready
   - on the game thread it throws `IllegalStateException`
+  - a session that does not support the key throws `UnsupportedOperationException`, a closed one `IllegalStateException`
   - `Picture` is a view that draws one frame once every section in sight is copied, meshed and uploaded; copying starts at the end of the first server tick, or client tick on a client, after `read` was called
   - closing the session fails reads that are waiting
-- `subscribe` starts the event's source on first use
-- Listeners run on the session's network thread, one at a time, in packet arrival order; they must not block or call `read`; a listener that throws is logged and the rest still run
 - Objects from `unwrap`, such as `LocalPlayer` and `ServerLevel`, are only safe to use on the game thread
 - Sessions
   - level: named by dimension id, such as `minecraft:overworld`; unwraps `ServerLevel`, `MinecraftServer`, `RegistryAccess`; supports `Picture` with a camera
@@ -112,13 +110,10 @@ NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a w
 
 ### Generated routes
 
-- `GET /`: `{sessions: [{name, reads, events}], routes: [{method, path, description, query}]}`
+- `GET /`: `{sessions: [{name, reads}], routes: [{method, path, description, query}]}`
 - `GET /KEY`: one per registered key, by snake case name; the record's components as query parameters, nested records flattened to their leaves: `GET /picture?x=&y=&z=&yaw=&pitch=[&width=&height=&brightness=&fieldOfView=&distanceInChunks=&smoothLighting=]` answers `image/png`, its size in `X-Image-Size`
   - without `x`, `y`, `z`, `yaw` and `pitch` the picture is from the session player's eyes
   - `width`, `height` and the options take the defaults of `@Default`
-- `GET /events?session=&since=&limit=&types=`: `{events, next, dropped}` from a ring of 2048 per session, recorded from the first request that names the session
-  - `limit` 1..500, default 100; `types` comma-separated, filters the page after it is read
-  - events over 8192 characters keep their plain fields and an `omitted` note
 
 ## Checks
 

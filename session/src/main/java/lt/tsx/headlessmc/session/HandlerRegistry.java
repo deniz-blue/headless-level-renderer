@@ -7,7 +7,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
-import lt.tsx.headlessmc.api.Event;
 import lt.tsx.headlessmc.api.Key;
 import lt.tsx.headlessmc.api.Registered;
 import lt.tsx.headlessmc.api.Registry;
@@ -20,16 +19,10 @@ public final class HandlerRegistry implements Registry {
     }
 
     private final Map<Class<?>, List<Entry<ReadHandler<?, ?>>>> keys = new ConcurrentHashMap<>();
-    private final Map<Class<?>, List<Entry<EventSource<?>>>> events = new ConcurrentHashMap<>();
 
     @Override
     public <K extends Key<V>, V> void onRead(Class<K> key, Class<?> requiredUnwrap, ReadHandler<K, V> handler) {
         add(keys, key, new Entry<>(requiredUnwrap, handler));
-    }
-
-    @Override
-    public <E extends Event> void publishes(Class<E> event, Class<?> requiredUnwrap, EventSource<E> source) {
-        add(events, event, new Entry<>(requiredUnwrap, source));
     }
 
     @SuppressWarnings("unchecked")
@@ -37,23 +30,12 @@ public final class HandlerRegistry implements Registry {
         return find(keys, key, unwrapTypes).map(handler -> (ReadHandler<K, V>) handler);
     }
 
-    @SuppressWarnings("unchecked")
-    <E extends Event> Optional<EventSource<E>> eventSource(Class<E> event, Set<Class<?>> unwrapTypes) {
-        return find(events, event, unwrapTypes).map(source -> (EventSource<E>) source);
-    }
-
     public Registered registeredFor(Set<Class<?>> unwrapTypes) {
-        return new Registered(
-            supported(keys, unwrapTypes).stream().map(HandlerRegistry::<Key<?>>typed).collect(Collectors.toSet()),
-            supported(events, unwrapTypes).stream().map(HandlerRegistry::<Event>typed).collect(Collectors.toSet())
-        );
+        return new Registered(supported(keys, unwrapTypes).stream().map(HandlerRegistry::<Key<?>>typed).collect(Collectors.toSet()));
     }
 
     public Registered all() {
-        return new Registered(
-            keys.keySet().stream().map(HandlerRegistry::<Key<?>>typed).collect(Collectors.toSet()),
-            events.keySet().stream().map(HandlerRegistry::<Event>typed).collect(Collectors.toSet())
-        );
+        return new Registered(keys.keySet().stream().map(HandlerRegistry::<Key<?>>typed).collect(Collectors.toSet()));
     }
 
     @SuppressWarnings("unchecked")

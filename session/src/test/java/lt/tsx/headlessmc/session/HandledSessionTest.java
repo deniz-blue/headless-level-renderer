@@ -4,19 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import lt.tsx.headlessmc.api.Event;
 import lt.tsx.headlessmc.api.Key;
-import lt.tsx.headlessmc.api.Subscription;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -30,9 +25,6 @@ class HandledSessionTest {
     record NeverAnswered() implements Key<Integer> {
     }
 
-    record Ping(int number) implements Event {
-    }
-
     record Unregistered() implements Key<Void> {
     }
 
@@ -40,17 +32,12 @@ class HandledSessionTest {
     }
 
     private final ExecutorService game = Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "test game thread"));
-    private final List<Consumer<? super Ping>> publishers = new CopyOnWriteArrayList<>();
 
     private HandlerRegistry registry() {
         HandlerRegistry registry = new HandlerRegistry();
         registry.onRead(ThreadName.class, Engine.class, (session, key) -> CompletableFuture.completedFuture(Thread.currentThread().getName()));
         registry.onRead(Count.class, Engine.class, (session, key) -> CompletableFuture.completedFuture(3));
         registry.onRead(NeverAnswered.class, Engine.class, (session, key) -> new CompletableFuture<>());
-        registry.publishes(Ping.class, Engine.class, (session, publish) -> {
-            publishers.add(publish);
-            return () -> publishers.remove(publish);
-        });
         return registry;
     }
 
@@ -95,24 +82,6 @@ class HandledSessionTest {
     void registeredListsWhatTheSessionSupports() {
         TestSession session = new TestSession(Set.of(Engine.class));
         assertEquals(Set.of(ThreadName.class, Count.class, NeverAnswered.class), session.registered().keys());
-        assertEquals(Set.of(Ping.class), session.registered().events());
-    }
-
-    @Test
-    void eventSourceStartsOnFirstSubscribeAndStopsOnClose() throws Exception {
-        TestSession session = new TestSession(Set.of(Engine.class));
-        List<Integer> received = new CopyOnWriteArrayList<>();
-        Subscription subscription = session.subscribe(Ping.class, ping -> received.add(ping.number()));
-        session.subscribe(Ping.class, ping -> received.add(-ping.number()));
-        game.submit(() -> { }).get(5, TimeUnit.SECONDS);
-        assertEquals(1, publishers.size());
-        publishers.getFirst().accept(new Ping(1));
-        subscription.close();
-        publishers.getFirst().accept(new Ping(2));
-        assertEquals(List.of(1, -1, -2), received);
-        session.close();
-        game.submit(() -> { }).get(5, TimeUnit.SECONDS);
-        assertTrue(publishers.isEmpty());
     }
 
     @Test

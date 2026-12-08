@@ -16,15 +16,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Consumer;
 import lt.tsx.headlessmc.api.Default;
 import lt.tsx.headlessmc.api.Description;
-import lt.tsx.headlessmc.api.Event;
 import lt.tsx.headlessmc.api.Image;
 import lt.tsx.headlessmc.api.Key;
 import lt.tsx.headlessmc.api.Registered;
 import lt.tsx.headlessmc.api.Session;
-import lt.tsx.headlessmc.api.Subscription;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,13 +41,9 @@ class HttpEndpointTest {
     record Explode() implements Key<Integer> {
     }
 
-    record Heard(String text) implements Event {
-    }
-
     private static final class FakeSession implements Session {
         private final String name;
-        private final Registered registered = new Registered(Set.of(Snapshot.class, Count.class, Explode.class), Set.of(Heard.class));
-        private Consumer<Object> listener = event -> { };
+        private final Registered registered = new Registered(Set.of(Snapshot.class, Count.class, Explode.class));
 
         FakeSession(String name) {
             this.name = name;
@@ -67,17 +60,6 @@ class HttpEndpointTest {
             if (key instanceof Explode) throw new IllegalStateException("internal detail");
             if (key instanceof Snapshot snapshot) return (V) new Image(snapshot.width(), snapshot.height(), new byte[snapshot.width() * snapshot.height() * 4]);
             return (V) Integer.valueOf(7);
-        }
-
-        @SuppressWarnings("unchecked")
-        @Override
-        public <E extends Event> Subscription subscribe(Class<E> event, Consumer<? super E> listener) {
-            this.listener = (Consumer<Object>) listener;
-            return () -> { };
-        }
-
-        void hear(String text) {
-            listener.accept(new Heard(text));
         }
 
         @Override
@@ -148,7 +130,7 @@ class HttpEndpointTest {
         JsonObject index = json(get("/"));
         List<String> routes = index.getAsJsonArray("routes").asList().stream()
             .map(route -> route.getAsJsonObject().get("method").getAsString() + " " + route.getAsJsonObject().get("path").getAsString()).toList();
-        assertEquals(List.of("GET /", "GET /count", "GET /events", "GET /explode", "GET /snapshot"), routes);
+        assertEquals(List.of("GET /", "GET /count", "GET /explode", "GET /snapshot"), routes);
         assertEquals("alpha", index.getAsJsonArray("sessions").get(0).getAsJsonObject().get("name").getAsString());
         JsonObject snapshot = index.getAsJsonArray("routes").asList().stream().map(route -> route.getAsJsonObject())
             .filter(route -> route.get("path").getAsString().equals("/snapshot")).findFirst().orElseThrow().getAsJsonObject("query");
@@ -164,17 +146,6 @@ class HttpEndpointTest {
         assertEquals(0x89, response.body()[0] & 0xFF);
         assertEquals("application/json", get("/count").headers().firstValue("Content-Type").orElseThrow());
         assertEquals(7, JsonParser.parseString(new String(get("/count?session=alpha").body())).getAsInt());
-    }
-
-    @Test
-    void eventsAreRecordedFromTheFirstRequestNamingTheSession() throws Exception {
-        get("/count");
-        sessions.getFirst().hear("one");
-        sessions.getFirst().hear("two");
-        JsonObject events = json(get("/events?since=1&limit=5&types=Heard"));
-        assertEquals(1, events.getAsJsonArray("events").size());
-        assertEquals("two", events.getAsJsonArray("events").get(0).getAsJsonObject().get("text").getAsString());
-        assertEquals(2, events.get("next").getAsInt());
     }
 
     @Test
