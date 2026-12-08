@@ -118,7 +118,7 @@ NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a w
 ## Checks
 
 - `./gradlew test`: unit tests; `-Poffline=true` skips the one real Mojang download
-- GameTests: `./gradlew :server:runServer`, then `/test runall` on its console
+- GameTests: `./gradlew build :server:createServerLaunchScript :server:prepareServerRun`, run `server/build/moddev/runServer.sh` in `server/run`, then `/test runall` on its console; the console logs failures only
 - Contract checks on the client, offline mode on 127.0.0.1 only
   - server: copy a world into `server/run/NAME`, set `level-name=NAME` in `server/run/server.properties` with `online-mode=false` and `server-ip=127.0.0.1`, `./gradlew :server:runServer`
   - `server` copies `server/defaultconfigs` into `server/run/defaultconfigs`: no LAN advertising, no Sable UDP pipeline; NeoForge takes a file from there only when `server/run/config` has none
