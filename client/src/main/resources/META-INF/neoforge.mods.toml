@@ -18,9 +18,6 @@ ordering = "NONE"
 side = "BOTH"
 
 [[accessTransformers]]
-file = "META-INF/headlessmc-packets.cfg"
-
-[[accessTransformers]]
 file = "META-INF/headlessmc-render.cfg"
 
 [[mixins]]

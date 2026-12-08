@@ -14,8 +14,7 @@ public final class ServerGameTests {
 
     @SubscribeEvent
     public static void register(RegisterGameTestsEvent event) {
-        event.register(BotGameTests.class);
-        event.register(ContractGameTests.class);
+        event.register(LevelPictureGameTests.class);
         if (ModList.get().isLoaded("create")) event.register(CreateGameTests.class);
     }
 }

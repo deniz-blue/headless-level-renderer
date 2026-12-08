@@ -1,6 +1,6 @@
 # HeadlessMC
 
-NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run commands: bots inside a dedicated server, a windowless client joined to a server, and a companion jar for a normal windowed client.
+NeoForge 1.21.1. Sessions that see worlds: the levels of a dedicated server, a windowless client joined to a server, and a companion jar for a normal windowed client.
 
 ## Modules
 
@@ -12,11 +12,6 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - `Extension`: `register(Registry)`, found with `ServiceLoader`
   - `Image(width, height, rgba)`; `@Description` on records and record components for route text; `@Default("value")` on record components, the value a request that leaves the component out gets
 - `session`: `HandledSession`, the base of both adapters' sessions; `HandlerRegistry`; `Extensions.discover(adapterClass)`, which loads `Extension`s from the module layer of `adapterClass`
-- `packets`: `SendPacket(name, fields)`, `SendRawPacket(name, body)`, event `PacketReceived(name, fields)`
-  - names are packet ids in the connection's current protocol and direction; the `minecraft:` namespace may be left out
-  - fields are built and read by reflection over the version's packet classes, then normalised through the protocol codec
-  - JSON forms: records and `net.minecraft` classes as objects of their fields; enums by name; `Component`, `ItemStack`, `BlockState`, particles and data components through their codecs; NBT as SNBT; holders, resource keys and registry entries as ids; `byte[]` as base64; `BitSet` as the indices that are set
-- `chat`: `Chat(text)`, sent unsigned; `Command(text)`, the leading slash may be left out; event `ChatReceived(text, sender?)` for player chat, disguised chat and system chat outside the action bar
 - `http`: the HTTP endpoint and the routes generated from registered actions, keys and events
 - `render`: key `Picture(camera?, width, height, options?)` -> `Image`; no camera means the session player's eyes
   - width and height 1..4096, default 854x480
@@ -75,29 +70,27 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - `client` run: `-Pusername=NAME` and `-Pjoin=HOST:PORT` join at start through quick play; offline-mode servers only
   - never loads the sound engine
 - `client-companion`: `headlessmc-companion-VERSION.jar` for a normal windowed NeoForge 1.21.1 client; `./gradlew :client-companion:jar`, the jar in `client-companion/build/libs`
-  - one jar to put in `mods`; `api`, `session`, `http`, `packets`, `chat`, `render` and `client-sessions` are nested in it
+  - one jar to put in `mods`; `api`, `session`, `http`, `render` and `client-sessions` are nested in it
   - no window changes: the game draws its own frames; pictures draw on the render thread between its frames, into their own framebuffer
   - HTTP endpoint on by default, `127.0.0.1` only; `enabled` and `port` in `config/headlessmc_companion-client.toml`, `-Dheadlessmc.http.port` overrides the port
   - `port` 0 picks a free port; the port in use is in `http-port` in the game folder, the token in `http-token`; `http-port` is removed on exit
   - sessions: one per joined server and one for an integrated server
   - dev run: `./gradlew :client-companion:runClient`
-- `server`: server adapter; bot sessions, level sessions, the HTTP endpoint
-- `tests`: every check that is not a unit test; loaded by the `serverBot` and `client` runs, part of no adapter
-  - `ContractChecks`: seven checks any session runs through the API alone, on a `Stage`, one floor block with air above
-  - `tests.server`: GameTests in the `bot_arena` structure: the contract checks against bots, `BotGameTests`, and `CreateGameTests` when Create is loaded; `ServerGameTests` registers them on the dedicated server only
-  - `tests.client`: `ContractChecksOnJoin`; the `client` run with `-PcontractChecksFloor=X,Y,Z` runs the contract checks once joined, after putting stone in the first hotbar slot with `set_creative_mode_slot`; results in the client log
+- `server`: server adapter; level sessions, the HTTP endpoint
+- `tests`: every check that is not a unit test; loaded by the `server` and `client` runs, part of no adapter
+  - `ContractChecks`: two checks a session with a player runs through the API alone
+  - `tests.server`: GameTests in the `stone_floor` structure: `LevelPictureGameTests`, and `CreateGameTests` when Create is loaded; `ServerGameTests` registers them on the dedicated server only
+  - `tests.client`: `ContractChecksOnJoin`; the `client` run with `-PcontractChecks` runs the contract checks once joined; results in the client log
   - `ViewMeasurement`: with `-Dheadlessmc.measureViewSeconds=N` in the game's JVM options, the server at its first tick and the client once in a level stream an 854x480 view at 30 frames per second, circling spawn, for N seconds
     - logs `FrameStatistics` every second; saves the frames at seconds 5, 15 and 30 to `level-pictures/view-measurement`
-    - `-Dheadlessmc.placeBlocksAroundSpawn=true` on the server places a block within 20 blocks of spawn every 7 ticks
 - `client` and `server` ship a `META-INF/services/lt.tsx.headlessmc.api.Extension` listing every extension they run
-- `packets`, `chat` and `render` ship one listing their own extension in `src/nested/resources`, which only the nested jar in `client-companion` contains; `client-companion` ships none
+- `render` ships one listing its own extension in `src/nested/resources`, which only the nested jar in `client-companion` contains; `client-companion` ships none
 
 ## Contract
 
 - `perform`, `read`, `subscribe`, `unwrap` and `registered` may be called from any thread
-- Handlers and event sources run on the session's game thread: the server thread for bots and levels, the client main thread on the client
+- Handlers and event sources run on the session's game thread: the server thread for levels, the client main thread on the client
 - `perform` completes on the game thread or the network thread; on the client, its netty thread
-  - `SendPacket`, `SendRawPacket`, `Chat`, `Command`: once the packet is written to the connection; effects show up later as events
   - a session that does not support the action, or is closed, fails the stage with `UnsupportedOperationException` or `IllegalStateException`; `read` and `subscribe` throw them
 - `read` blocks until the value is ready
   - on the game thread it throws `IllegalStateException`
@@ -105,12 +98,10 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
   - closing the session fails reads that are waiting
 - `subscribe` starts the event's source on first use; a `perform` called after `subscribe` returns is seen by it
 - Listeners run on the session's network thread, one at a time, in packet arrival order; they must not block or call `read`; a listener that throws is logged and the rest still run
-- Objects from `unwrap`, such as `ServerPlayer`, `ServerLevel` and `Connection`, are only safe to use on the game thread
+- Objects from `unwrap`, such as `LocalPlayer` and `ServerLevel`, are only safe to use on the game thread
 - Sessions
-  - bot: named after the bot; unwraps `ServerPlayer`, `Player`, `ServerLevel`, `Connection`, `RegistryAccess`, `MinecraftServer`; supports everything above
   - level: named by dimension id, such as `minecraft:overworld`; unwraps `ServerLevel`, `MinecraftServer`, `RegistryAccess`; supports `Picture` with a camera
-  - joined server, on the client: named after the player; unwraps `Connection`, `RegistryAccess`, `ClientLevel`, `LocalPlayer`, `Player`, `Minecraft`; supports everything above; closes when the client disconnects
-- Bots log in over the server's in-memory connection, answer keep-alives, pings and configuration, confirm teleports; a spawn completes once the spawn teleport is confirmed
+  - joined server, on the client: named after the player; unwraps `RegistryAccess`, `ClientLevel`, `LocalPlayer`, `Player`, `Minecraft`; supports `Picture`; closes when the client disconnects
 
 ## HTTP endpoint
 
@@ -123,31 +114,23 @@ NeoForge 1.21.1. Sessions that render, send and receive packets, chat and run co
 ### Generated routes
 
 - `GET /`: `{sessions: [{name, actions, reads, events}], routes: [{method, path, description, query | body}]}`
-- `POST /ACTION`: one per registered action, by snake case name: `chat`, `command`, `send_packet`, `send_raw_packet`; body the record's components as JSON plus `session`; answers `{"done": true}`
+- `POST /ACTION`: one per registered action, by snake case name; body the record's components as JSON plus `session`; answers `{"done": true}`
 - `GET /KEY`: one per registered key, by snake case name; the record's components as query parameters, nested records flattened to their leaves: `GET /picture?x=&y=&z=&yaw=&pitch=[&width=&height=&brightness=&fieldOfView=&distanceInChunks=&smoothLighting=]` answers `image/png`, its size in `X-Image-Size`
   - without `x`, `y`, `z`, `yaw` and `pitch` the picture is from the session player's eyes
   - `width`, `height` and the options take the defaults of `@Default`
 - `GET /events?session=&since=&limit=&types=`: `{events, next, dropped}` from a ring of 2048 per session, recorded from the first request that names the session
   - `limit` 1..500, default 100; `types` comma-separated, filters the page after it is read
   - events over 8192 characters keep their plain fields and an `omitted` note
-- `POST /send_packet` body: `{"session":"builder","name":"minecraft:use_item_on","fields":{"hand":"MAIN_HAND","sequence":1,"blockHit":{"location":{"x":0.5,"y":-60.0,"z":0.5},"direction":"UP","blockPos":{"x":0,"y":-61,"z":0},"miss":false,"inside":false}}}`
-
-### Server routes
-
-- `POST /spawn_bot {name, x?, y?, z?}`: position defaults to the world spawn; `{"spawned": name}`
-- `POST /remove_bot {name}`; `{"removed": name}`
-- `POST /run_console_command {command}`: runs as the console at permission level 4; `{command, success, result, output: [lines]}`
 
 ## Checks
 
 - `./gradlew test`: unit tests; `-Poffline=true` skips the one real Mojang download
-- GameTests, contract checks included: start the `serverBot` run and run `/test runall`
+- GameTests: `./gradlew :server:runServer`, then `/test runall` on its console
 - Contract checks on the client, offline mode on 127.0.0.1 only
-  - server: copy a world into `server/run-bot/NAME`, set `level-name=NAME` in `server/run-bot/server.properties` with `online-mode=false` and `server-ip=127.0.0.1`, `./gradlew :server:runServerBot`
-  - `serverBot` copies `server/defaultconfigs` into `server/run-bot/defaultconfigs`: no LAN advertising, no Sable UDP pipeline; NeoForge takes a file from there only when `server/run-bot/config` has none
+  - server: copy a world into `server/run/NAME`, set `level-name=NAME` in `server/run/server.properties` with `online-mode=false` and `server-ip=127.0.0.1`, `./gradlew :server:runServer`
+  - `server` copies `server/defaultconfigs` into `server/run/defaultconfigs`: no LAN advertising, no Sable UDP pipeline; NeoForge takes a file from there only when `server/run/config` has none
   - `client` copies `client/defaultconfigs` into `client/run/defaultconfigs` the same way: Flywheel off
-  - on its console: `setblock X Y Z stone`, `setblock X Y Z+2 stone`, `setworldspawn X Y+1 Z`, `gamerule spawnRadius 0`, `defaultgamemode creative`
   - client folder: `earlyWindowControl = false` in `client/run/config/fml.toml`, `soundCategory_master:0.0` in `client/run/options.txt`
-  - client: `env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=$(mktemp -d) ALSOFT_DRIVERS=null ./gradlew --no-daemon :client:runClient -Pusername=NAME -Pjoin=127.0.0.1:PORT -PcontractChecksFloor=X,Y,Z+2`
+  - client: `env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=$(mktemp -d) ALSOFT_DRIVERS=null ./gradlew --no-daemon :client:runClient -Pusername=NAME -Pjoin=127.0.0.1:PORT -PcontractChecks`
   - `Contract checks finished` in `client/run/logs/latest.log`
 - Companion: `./gradlew :client-companion:jar`; with the jar in the `mods` of a game folder, `headlessmc call GAMEFOLDER picture '{...}'` reads `http-port` and `http-token` there

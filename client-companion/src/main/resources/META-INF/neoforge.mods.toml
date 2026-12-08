@@ -7,7 +7,7 @@ modId = "headlessmc_companion"
 version = "${file.jarVersion}"
 displayName = "HeadlessMC Companion"
 displayTest = "IGNORE_ALL_VERSION"
-description = "Serves the game you are playing to other tools on 127.0.0.1: pictures from any camera, chat, commands and packets."
+description = "Serves the game you are playing to other tools on 127.0.0.1: pictures from any camera."
 authors = "deniz.blue"
 
 [[dependencies.headlessmc_companion]]
@@ -16,9 +16,6 @@ type = "required"
 versionRange = "[21.1,)"
 ordering = "NONE"
 side = "CLIENT"
-
-[[accessTransformers]]
-file = "META-INF/headlessmc-packets.cfg"
 
 [[accessTransformers]]
 file = "META-INF/headlessmc-render.cfg"

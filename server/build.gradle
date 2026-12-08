@@ -1,11 +1,10 @@
-for (String module : ['api', 'session', 'http', 'packets', 'chat', 'render', 'tests']) {
+for (String module : ['api', 'session', 'http', 'render', 'tests']) {
     evaluationDependsOn(":$module")
 }
 
 dependencies {
     implementation project(':session')
     implementation project(':http')
-    implementation project(':chat')
     for (String module : ['lwjgl', 'lwjgl-opengl', 'lwjgl-stb', 'lwjgl-glfw']) {
         additionalRuntimeClasspath "org.lwjgl:${module}:3.3.3"
         additionalRuntimeClasspath "org.lwjgl:${module}:3.3.3:natives-linux"
@@ -13,20 +12,19 @@ dependencies {
     additionalRuntimeClasspath 'com.ibm.icu:icu4j:73.2'
 }
 
-def copyServerBotDefaultConfigs = tasks.register('copyServerBotDefaultConfigs', Copy) {
+def copyServerDefaultConfigs = tasks.register('copyServerDefaultConfigs', Copy) {
     from 'defaultconfigs'
-    into 'run-bot/defaultconfigs'
+    into 'run/defaultconfigs'
 }
 
-tasks.named { it == 'prepareServerBotRun' }.configureEach {
-    dependsOn copyServerBotDefaultConfigs
+tasks.named { it == 'prepareServerRun' }.configureEach {
+    dependsOn copyServerDefaultConfigs
 }
 
 neoForge {
     runs {
-        serverBot {
+        server {
             server()
-            gameDirectory = file('run-bot')
             programArgument '--nogui'
             jvmArgument '-Xmx3G'
             systemProperty 'neoforge.enableGameTest', 'true'
@@ -35,7 +33,7 @@ neoForge {
     }
     mods {
         headlessmc {
-            for (String module : ['api', 'session', 'http', 'packets', 'chat', 'render', 'tests']) {
+            for (String module : ['api', 'session', 'http', 'render', 'tests']) {
                 sourceSet project(":$module").sourceSets.main
             }
             sourceSet sourceSets.main

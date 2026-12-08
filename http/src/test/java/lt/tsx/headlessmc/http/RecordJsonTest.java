@@ -72,8 +72,8 @@ class RecordJsonTest {
 
     @Test
     void toolNamesAreSnakeCase() {
-        assertEquals("send_raw_packet", SessionRoutes.snakeCase("SendRawPacket"));
-        assertEquals("chat", SessionRoutes.snakeCase("Chat"));
+        assertEquals("level_view_options", SessionRoutes.snakeCase("LevelViewOptions"));
+        assertEquals("picture", SessionRoutes.snakeCase("Picture"));
     }
 
     record Sized(@Default("854") int width, @Default("true") boolean smooth, String name) {

@@ -1,4 +1,4 @@
-for (String module : ['api', 'session', 'http', 'packets', 'chat', 'render', 'client-sessions']) {
+for (String module : ['api', 'session', 'http', 'render', 'client-sessions']) {
     evaluationDependsOn(":$module")
 }
 
@@ -7,12 +7,11 @@ base.archivesName = 'headlessmc-companion'
 dependencies {
     implementation project(':session')
     implementation project(':http')
-    implementation project(':chat')
     implementation project(':render')
     implementation project(':client-sessions')
 }
 
-def nestedModules = ['api', 'session', 'http', 'packets', 'chat', 'render', 'client-sessions']
+def nestedModules = ['api', 'session', 'http', 'render', 'client-sessions']
 
 dependencies {
     for (String module : nestedModules) {
@@ -22,7 +21,6 @@ dependencies {
 }
 
 processResources {
-    from(project(':packets').file('src/main/resources/META-INF/headlessmc-packets.cfg')) { into 'META-INF' }
     from(project(':render').file('src/main/resources/META-INF/headlessmc-render.cfg')) { into 'META-INF' }
     from(project(':render').file('src/main/resources/headlessmc-render.mixins.json'))
 }
@@ -36,7 +34,7 @@ neoForge {
     }
     mods {
         headlessmc_companion {
-            for (String module : ['api', 'session', 'http', 'packets', 'chat', 'render', 'client-sessions']) {
+            for (String module : ['api', 'session', 'http', 'render', 'client-sessions']) {
                 sourceSet project(":$module").sourceSets.main
             }
             sourceSet sourceSets.main

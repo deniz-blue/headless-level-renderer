@@ -7,7 +7,7 @@ modId = "headlessmc"
 version = "${file.jarVersion}"
 displayName = "HeadlessMC"
 displayTest = "IGNORE_ALL_VERSION"
-description = "Bot sessions, packets, chat and level pictures on a dedicated server."
+description = "Level pictures on a dedicated server."
 authors = "deniz.blue"
 
 [[dependencies.headlessmc]]
@@ -18,13 +18,7 @@ ordering = "NONE"
 side = "BOTH"
 
 [[accessTransformers]]
-file = "META-INF/headlessmc-packets.cfg"
-
-[[accessTransformers]]
 file = "META-INF/headlessmc-render.cfg"
-
-[[accessTransformers]]
-file = "META-INF/headlessmc-server.cfg"
 
 [[mixins]]
 config = "headlessmc-render.mixins.json"

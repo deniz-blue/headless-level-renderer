@@ -4,8 +4,8 @@ plugins {
 
 ext.neoForgeVersion = '21.1.249'
 ext.gsonVersion = '2.10.1'
-ext.minecraftLibraries = ['packets', 'chat', 'render', 'client-sessions']
-ext.minecraftModules = ['packets', 'chat', 'render', 'client-sessions', 'client', 'client-companion', 'server', 'tests']
+ext.minecraftLibraries = ['render', 'client-sessions']
+ext.minecraftModules = ['render', 'client-sessions', 'client', 'client-companion', 'server', 'tests']
 
 subprojects {
     apply plugin: 'java-library'

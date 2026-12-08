@@ -28,10 +28,10 @@ public final class CreateGameTests {
     private CreateGameTests() {
     }
 
-    @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = "bot_arena", timeoutTicks = 1200)
+    @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
     public static void netherShadeAfterOverworldPicture(GameTestHelper helper) {
         BlockState cogwheel = BuiltInRegistries.BLOCK.get(COGWHEEL).defaultBlockState();
-        BlockPos overworldCog = helper.absolutePos(new BlockPos(2, GameTestBots.FLOOR_LAYER + 1, 4));
+        BlockPos overworldCog = helper.absolutePos(new BlockPos(2, GameTestSupport.FLOOR_LAYER + 1, 4));
         helper.getLevel().setBlockAndUpdate(overworldCog, cogwheel);
         ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
         BlockPos netherCog = new BlockPos(overworldCog.getX(), NETHER_FLOOR_Y + 1, overworldCog.getZ());
@@ -50,7 +50,7 @@ public final class CreateGameTests {
             if (differing > 0) throw new IllegalStateException(differing + " bytes of the nether picture changed after an overworld picture");
         }, runnable -> Thread.ofPlatform().name("Create shade pictures").daemon().start(runnable));
         helper.startSequence()
-            .thenWaitUntil(() -> GameTestBots.assertFinished(helper, compared, "nether pictures"))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, compared, "nether pictures"))
             .thenSucceed();
     }
 

@@ -17,7 +17,6 @@ public final class JoinedServerSession extends HandledSession {
 
     JoinedServerSession(String name, Connection connection, HandlerRegistry handlers) {
         super(name, handlers, Minecraft.getInstance(), Minecraft.getInstance()::isSameThread, Map.of(
-            Connection.class, () -> connection,
             RegistryAccess.class, () -> Optional.ofNullable(Minecraft.getInstance().getConnection()).map(ClientPacketListener::registryAccess).orElse(null),
             ClientLevel.class, () -> Minecraft.getInstance().level,
             LocalPlayer.class, () -> Minecraft.getInstance().player,

@@ -1,7 +1,6 @@
 dependencies {
     implementation project(':session')
     implementation project(':http')
-    implementation project(':chat')
     implementation project(':render')
     compileOnly project(':client-sessions')
     compileOnly project(':client')

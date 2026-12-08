@@ -1,0 +1,118 @@
+package lt.tsx.headlessmc.tests.server;
+
+import com.mojang.authlib.GameProfile;
+import java.util.Arrays;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
+import lt.tsx.headlessmc.api.Image;
+import lt.tsx.headlessmc.render.Camera;
+import lt.tsx.headlessmc.render.Picture;
+import lt.tsx.headlessmc.server.HeadlessMcServer;
+import lt.tsx.headlessmc.server.ServerSessions;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
+import net.minecraft.world.item.component.ResolvableProfile;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.SkullBlockEntity;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@PrefixGameTestTemplate(false)
+public final class LevelPictureGameTests {
+    private LevelPictureGameTests() {
+    }
+
+    @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
+    public static void levelPictureShowsFishingLine(GameTestHelper helper) {
+        ServerPlayer angler = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.nameUUIDFromBytes(new byte[] {8}), "gt_fishing"));
+        angler.setPos(GameTestSupport.onFloor(helper, 1.5, 1.5));
+        angler.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FISHING_ROD));
+        FishingHook hook = new FishingHook(angler, helper.getLevel(), 0, 0);
+        Vec3 eye = GameTestSupport.onFloor(helper, 1.5, 6.5).add(0, 1.6, 0);
+        Picture picture = new Picture(Optional.of(new Camera(eye.x, eye.y, eye.z, 180.0F, 10.0F)), 64, 36, Optional.empty());
+        AtomicReference<CompletableFuture<Image>> image = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> {
+                helper.getLevel().addFreshEntity(hook);
+                image.set(pictureOf(helper.getLevel(), picture));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, image.get(), "picture with a fishing line"))
+            .thenExecute(hook::discard)
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
+    public static void levelPictureShowsMapInItemFrame(GameTestHelper helper) {
+        BlockPos framePos = helper.absolutePos(new BlockPos(3, GameTestSupport.FLOOR_LAYER + 1, 5));
+        Picture picture = new Picture(Optional.of(new Camera(framePos.getX() + 0.5, framePos.getY() + 2.0, framePos.getZ() - 0.5, 0.0F, 60.0F)), 64, 36, Optional.empty());
+        ServerLevel level = helper.getLevel();
+        AtomicReference<CompletableFuture<Image>> withoutFrame = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Image>> withFrame = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> withoutFrame.set(pictureOf(level, picture)))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, withoutFrame.get(), "picture without the frame"))
+            .thenExecute(() -> {
+                ItemFrame frame = new ItemFrame(level, framePos, Direction.UP);
+                frame.setItem(MapItem.create(level, framePos.getX(), framePos.getZ(), (byte) 0, true, false));
+                level.addFreshEntity(frame);
+                withFrame.set(pictureOf(level, picture));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, withFrame.get(), "picture with the frame"))
+            .thenExecute(() -> helper.assertFalse(
+                Arrays.equals(withoutFrame.get().join().rgba(), withFrame.get().join().rgba()), "the item frame holding a map is not drawn"
+            ))
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
+    public static void levelPictureShowsPlayerHeadWithProfile(GameTestHelper helper) {
+        BlockPos headPos = helper.absolutePos(new BlockPos(5, GameTestSupport.FLOOR_LAYER + 1, 2));
+        Picture picture = new Picture(Optional.of(new Camera(headPos.getX() + 0.5, headPos.getY() + 1.5, headPos.getZ() - 1.0, 0.0F, 45.0F)), 64, 36, Optional.empty());
+        ServerLevel level = helper.getLevel();
+        AtomicReference<CompletableFuture<Image>> withoutHead = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Image>> withHead = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> withoutHead.set(pictureOf(level, picture)))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, withoutHead.get(), "picture without the head"))
+            .thenExecute(() -> {
+                level.setBlockAndUpdate(headPos, Blocks.PLAYER_HEAD.defaultBlockState());
+                ((SkullBlockEntity) level.getBlockEntity(headPos)).setOwner(new ResolvableProfile(new GameProfile(UUID.nameUUIDFromBytes(new byte[] {7}), "headlessmc")));
+                withHead.set(pictureOf(level, picture));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, withHead.get(), "picture with the head"))
+            .thenExecute(() -> helper.assertFalse(
+                Arrays.equals(withoutHead.get().join().rgba(), withHead.get().join().rgba()), "the player head with a profile is not drawn"
+            ))
+            .thenSucceed();
+    }
+
+    private static CompletableFuture<Image> pictureOf(ServerLevel level, Picture picture) {
+        return CompletableFuture.supplyAsync(() -> ServerSessions.level(level).read(picture), runnable -> Thread.ofPlatform().name("Level picture").daemon().start(runnable));
+    }
+
+    @GameTest(templateNamespace = HeadlessMcServer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
+    public static void levelSessionTakesPicture(GameTestHelper helper) {
+        Vec3 eye = GameTestSupport.onFloor(helper, 1.5, 1.5).add(0, 1.6, 0);
+        Picture picture = new Picture(Optional.of(new Camera(eye.x, eye.y, eye.z, 0.0F, 30.0F)), 32, 18, Optional.empty());
+        CompletableFuture<Image> image = pictureOf(helper.getLevel(), picture);
+        helper.startSequence()
+            .thenWaitUntil(() -> {
+                GameTestSupport.assertFinished(helper, image, "level picture");
+                helper.assertTrue(image.join().width() == 32 && image.join().height() == 18, "picture has the wrong size");
+            })
+            .thenSucceed();
+    }
+}
