@@ -1,0 +1,4 @@
+dependencies {
+    api project(':api')
+    implementation "net.fabricmc.fabric-api:fabric-api:${parent.fabricApiVersion}"
+}

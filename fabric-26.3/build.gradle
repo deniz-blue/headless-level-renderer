@@ -1,0 +1,28 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.19.7' apply false
+}
+
+ext.minecraftVersion = '26.3'
+ext.fabricLoaderVersion = '0.20.1'
+ext.fabricApiVersion = '0.168.0+26.3'
+
+subprojects {
+    apply plugin: 'net.fabricmc.fabric-loom'
+    group = 'lt.tsx.headlessmc.fabric'
+    java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+    dependencies {
+        minecraft "com.mojang:minecraft:${parent.minecraftVersion}"
+        implementation "net.fabricmc:fabric-loader:${parent.fabricLoaderVersion}"
+        testImplementation files(sourceSets.main.compileClasspath)
+        testRuntimeOnly files(sourceSets.main.runtimeClasspath)
+    }
+    processResources {
+        def modVersion = project.version
+        inputs.property 'version', modVersion
+        filesMatching('fabric.mod.json') {
+            expand 'version': modVersion
+        }
+    }
+    def accessWidener = file("src/main/resources/headlessmc-${name}.accesswidener")
+    if (accessWidener.exists()) loom.accessWidenerPath = accessWidener
+}

@@ -2,9 +2,11 @@ pluginManagement {
     repositories {
         gradlePluginPortal()
         maven { url = 'https://maven.neoforged.net/releases' }
+        maven { url = 'https://maven.fabricmc.net/' }
     }
 }
 
 rootProject.name = 'headlessmc'
 include 'api', 'http', 'install'
 include 'neoforge-1.21.1:render', 'neoforge-1.21.1:client-levels', 'neoforge-1.21.1:client', 'neoforge-1.21.1:client-companion', 'neoforge-1.21.1:server', 'neoforge-1.21.1:tests'
+include 'fabric-26.3:render', 'fabric-26.3:server'

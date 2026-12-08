@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "headlessmc_render",
+  "version": "${version}",
+  "name": "HeadlessMC Render",
+  "license": "All Rights Reserved",
+  "accessWidener": "headlessmc-render.accesswidener",
+  "mixins": [
+    "headlessmc-render.mixins.json"
+  ],
+  "entrypoints": {
+    "server": [
+      "lt.tsx.headlessmc.render.server.ServerRendering"
+    ]
+  },
+  "environment": "*"
+}

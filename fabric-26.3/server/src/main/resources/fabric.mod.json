@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "headlessmc",
+  "version": "${version}",
+  "name": "HeadlessMC",
+  "license": "All Rights Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "server": [
+      "lt.tsx.headlessmc.server.HeadlessMcServer"
+    ]
+  },
+  "depends": {
+    "headlessmc_render": "*",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-resource-loader-v1": "*"
+  }
+}

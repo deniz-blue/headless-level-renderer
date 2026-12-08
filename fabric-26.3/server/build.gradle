@@ -1,0 +1,21 @@
+dependencies {
+    implementation project(':fabric-26.3:render')
+    implementation project(':http')
+    implementation "net.fabricmc.fabric-api:fabric-api:${parent.fabricApiVersion}"
+}
+
+loom {
+    runs {
+        server {
+            // Level views draw with the game's client classes, which the loader hides from a dedicated server by default.
+            property 'fabric.disableEnvironmentStrip', 'true'
+            vmArg '-Xmx3G'
+            programArg 'nogui'
+        }
+    }
+}
+
+// Loom keeps the libraries only the Minecraft client declares off a server run.
+tasks.matching { it.name == 'runServer' }.configureEach {
+    classpath configurations.minecraftClientRuntimeLibraries
+}
