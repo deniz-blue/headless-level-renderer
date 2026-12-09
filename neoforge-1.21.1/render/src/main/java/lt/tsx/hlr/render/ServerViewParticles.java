@@ -1,6 +1,7 @@
 package lt.tsx.hlr.render;
 
 import lt.tsx.hlr.api.CameraPose;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -24,12 +25,16 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.CampfireBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.RandomSupport;
+import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -53,7 +58,8 @@ public final class ServerViewParticles implements ViewParticles {
     private static final int MAX_PARTICLES = 8192;
     private static final double MAXIMUM_COLLISION_VELOCITY_SQUARED = Mth.square(100.0);
 
-    private final RandomSource random = RandomSource.create();
+    private final RandomSource random = new SingleThreadedRandomSource(RandomSupport.generateUniqueSeed());
+    private final Long2ObjectOpenHashMap<LevelChunk> chunksAnimatedThisTick = new Long2ObjectOpenHashMap<>();
     private final List<SimulatedParticle> particles = new ArrayList<>();
     private volatile List<ParticleQuad> quads = List.of();
     private boolean ticked;
@@ -67,7 +73,10 @@ public final class ServerViewParticles implements ViewParticles {
         Level level = columns.level();
         if (Minecraft.getInstance().particleEngine == null) return;
         BlockPos eye = BlockPos.containing(camera.x(), camera.y(), camera.z());
-        for (int i = ticked ? 1 : TICKS_BEFORE_FIRST_FRAME; i > 0; i--) step(columns, eye, distanceInChunks);
+        chunksAnimatedThisTick.clear();
+        List<BlockEntity> litCampfires = litCampfiresAround(columns, eye, distanceInChunks);
+        for (int i = ticked ? 1 : TICKS_BEFORE_FIRST_FRAME; i > 0; i--) step(level, litCampfires, eye);
+        chunksAnimatedThisTick.clear();
         ticked = true;
         List<ParticleQuad> next = new ArrayList<>(particles.size());
         for (SimulatedParticle particle : particles) next.add(particle.quad(level));
@@ -97,8 +106,7 @@ public final class ServerViewParticles implements ViewParticles {
         lightmap.turnOffLightLayer();
     }
 
-    private void step(ViewColumns columns, BlockPos eye, int distanceInChunks) {
-        Level level = columns.level();
+    private void step(Level level, List<BlockEntity> litCampfires, BlockPos eye) {
         particles.removeIf(particle -> !particle.tick(level, random));
         List<SpawnedParticle> spawned = new ArrayList<>();
         RECORDING.set(spawned);
@@ -111,7 +119,7 @@ public final class ServerViewParticles implements ViewParticles {
         } finally {
             RECORDING.remove();
         }
-        smokeFromCampfires(columns, eye, distanceInChunks, spawned);
+        smokeFromCampfires(litCampfires, spawned);
         for (SpawnedParticle spawn : spawned) {
             if (particles.size() >= MAX_PARTICLES) break;
             SimulatedParticle particle = SimulatedParticle.of(spawn, random);
@@ -125,7 +133,7 @@ public final class ServerViewParticles implements ViewParticles {
             eye.getY() + random.nextInt(reach) - random.nextInt(reach),
             eye.getZ() + random.nextInt(reach) - random.nextInt(reach)
         );
-        BlockState state = level.getBlockState(pos);
+        BlockState state = blockStateAt(level, pos);
         Block block = state.getBlock();
         if (FAILING_BLOCKS.contains(block)) return;
         try {
@@ -136,8 +144,16 @@ public final class ServerViewParticles implements ViewParticles {
         }
     }
 
-    // CampfireBlockEntity.particleTick, which only a client ticks, with this view's random in place of the level's.
-    private void smokeFromCampfires(ViewColumns columns, BlockPos eye, int distanceInChunks, List<SpawnedParticle> spawned) {
+    private BlockState blockStateAt(Level level, BlockPos pos) {
+        if (level.isOutsideBuildHeight(pos)) return Blocks.VOID_AIR.defaultBlockState();
+        int chunkX = pos.getX() >> 4;
+        int chunkZ = pos.getZ() >> 4;
+        LevelChunk chunk = chunksAnimatedThisTick.computeIfAbsent(ChunkPos.asLong(chunkX, chunkZ), key -> level.getChunk(chunkX, chunkZ));
+        return chunk.getBlockState(pos);
+    }
+
+    private static List<BlockEntity> litCampfiresAround(ViewColumns columns, BlockPos eye, int distanceInChunks) {
+        List<BlockEntity> campfires = new ArrayList<>();
         int centreX = eye.getX() >> 4;
         int centreZ = eye.getZ() >> 4;
         for (int chunkX = centreX - distanceInChunks; chunkX <= centreX + distanceInChunks; chunkX++) {
@@ -145,21 +161,29 @@ public final class ServerViewParticles implements ViewParticles {
                 LevelChunk chunk = columns.chunk(chunkX, chunkZ);
                 if (chunk == null) continue;
                 for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
-                    BlockState state = blockEntity.getBlockState();
-                    if (!(blockEntity instanceof CampfireBlockEntity) || !state.getValue(CampfireBlock.LIT) || random.nextFloat() >= 0.11F) continue;
-                    ParticleType<?> type = state.getValue(CampfireBlock.SIGNAL_FIRE) ? ParticleTypes.CAMPFIRE_SIGNAL_SMOKE : ParticleTypes.CAMPFIRE_COSY_SMOKE;
-                    BlockPos pos = blockEntity.getBlockPos();
-                    int puffs = random.nextInt(2) + 2;
-                    for (int i = 0; i < puffs; i++) {
-                        spawned.add(new SpawnedParticle(
-                            type,
-                            pos.getX() + 0.5 + random.nextDouble() / 3.0 * (random.nextBoolean() ? 1 : -1),
-                            pos.getY() + random.nextDouble() + random.nextDouble(),
-                            pos.getZ() + 0.5 + random.nextDouble() / 3.0 * (random.nextBoolean() ? 1 : -1),
-                            0.0, 0.07, 0.0
-                        ));
-                    }
+                    if (blockEntity instanceof CampfireBlockEntity && blockEntity.getBlockState().getValue(CampfireBlock.LIT)) campfires.add(blockEntity);
                 }
+            }
+        }
+        return campfires;
+    }
+
+    // CampfireBlockEntity.particleTick, which only a client ticks, with this view's random in place of the level's.
+    private void smokeFromCampfires(List<BlockEntity> litCampfires, List<SpawnedParticle> spawned) {
+        for (BlockEntity blockEntity : litCampfires) {
+            if (random.nextFloat() >= 0.11F) continue;
+            BlockState state = blockEntity.getBlockState();
+            ParticleType<?> type = state.getValue(CampfireBlock.SIGNAL_FIRE) ? ParticleTypes.CAMPFIRE_SIGNAL_SMOKE : ParticleTypes.CAMPFIRE_COSY_SMOKE;
+            BlockPos pos = blockEntity.getBlockPos();
+            int puffs = random.nextInt(2) + 2;
+            for (int i = 0; i < puffs; i++) {
+                spawned.add(new SpawnedParticle(
+                    type,
+                    pos.getX() + 0.5 + random.nextDouble() / 3.0 * (random.nextBoolean() ? 1 : -1),
+                    pos.getY() + random.nextDouble() + random.nextDouble(),
+                    pos.getZ() + 0.5 + random.nextDouble() / 3.0 * (random.nextBoolean() ? 1 : -1),
+                    0.0, 0.07, 0.0
+                ));
             }
         }
     }
