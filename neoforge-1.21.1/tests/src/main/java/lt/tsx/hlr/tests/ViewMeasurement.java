@@ -5,12 +5,15 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
-import lt.tsx.hlr.api.PngEncoding;
+import java.util.concurrent.CopyOnWriteArrayList;
 import lt.tsx.hlr.api.CameraPose;
 import lt.tsx.hlr.api.FrameStatistics;
+import lt.tsx.hlr.api.Image;
 import lt.tsx.hlr.api.LevelCamera;
 import lt.tsx.hlr.api.LevelView;
+import lt.tsx.hlr.api.PngEncoding;
 import lt.tsx.hlr.api.RenderedFrame;
 import lt.tsx.hlr.render.LevelViews;
 import net.minecraft.core.BlockPos;
@@ -27,6 +30,9 @@ public final class ViewMeasurement {
     private static final double CIRCLE_RADIUS = 32.0;
     private static final double BLOCKS_PER_SECOND = 8.0;
     private static final double EYE_ABOVE_SURFACE = 24.0;
+    private static final String KEEP_FRAMES_PROPERTY = "hlr.measureViewKeepFrames";
+    private static final int KEPT_FRAMES_FROM_SECOND = 3;
+    private static final int KEPT_FRAMES_UNTIL_SECOND = 7;
     private static final Set<Integer> SAVED_SECONDS = Set.of(5, 15, 30);
     private static final Path SAVED_FRAMES = Path.of("level-pictures", "view-measurement");
 
@@ -39,6 +45,7 @@ public final class ViewMeasurement {
     private volatile long firstFrameNanos;
     private volatile int saveSecond;
     private int loggedSeconds;
+    private final List<Image> keptFrames = new CopyOnWriteArrayList<>();
 
     private ViewMeasurement(String side, Level level, int seconds) {
         this.side = side;
@@ -80,6 +87,7 @@ public final class ViewMeasurement {
         }
         if (elapsed < seconds) return true;
         view.close();
+        saveKeptFrames();
         LOGGER.info("View measurement on the {} finished", side);
         return false;
     }
@@ -95,8 +103,20 @@ public final class ViewMeasurement {
         return new CameraPose(x, eyeY, z, yaw, pitch);
     }
 
+    private void saveKeptFrames() {
+        try {
+            Path folder = SAVED_FRAMES.resolve(side + "-frames");
+            Files.createDirectories(folder);
+            for (int i = 0; i < keptFrames.size(); i++) Files.write(folder.resolve(String.format("%04d.png", i)), PngEncoding.encode(keptFrames.get(i)));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private void frameDelivered(RenderedFrame frame) {
         if (firstFrameNanos == 0) firstFrameNanos = System.nanoTime();
+        double elapsed = (System.nanoTime() - firstFrameNanos) / 1e9;
+        if (Boolean.getBoolean(KEEP_FRAMES_PROPERTY) && elapsed >= KEPT_FRAMES_FROM_SECOND && elapsed < KEPT_FRAMES_UNTIL_SECOND) keptFrames.add(frame.pixels());
         int second = saveSecond;
         if (second == 0) return;
         saveSecond = 0;
