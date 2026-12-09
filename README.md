@@ -35,6 +35,14 @@
     <td align="center">Create 6.0.10, NeoForge 1.21.1</td>
     <td align="center">The Nether, Fabric 26.3 stock server</td>
   </tr>
+  <tr>
+    <td><img src="docs/images/night-1.21.1.webp" alt="The village at night"></td>
+    <td><img src="docs/images/night-26.3.webp" alt="The village at night"></td>
+  </tr>
+  <tr>
+    <td align="center">Night, NeoForge 1.21.1</td>
+    <td align="center">Night, Fabric 26.3: stars, same camera</td>
+  </tr>
 </table>
 
 <p align="center">
