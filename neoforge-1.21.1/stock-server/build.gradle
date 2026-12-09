@@ -1,0 +1,11 @@
+evaluationDependsOn(':install')
+
+base.archivesName = 'hlr-stock-server-neoforge-1.21.1'
+
+dependencies {
+    compileOnly project(':install')
+}
+
+jar {
+    from project(':install').sourceSets.main.output
+}

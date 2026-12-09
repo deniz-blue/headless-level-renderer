@@ -17,6 +17,7 @@ No Minecraft or loader class in the root modules. Everything that touches the ga
 | `render` | the library: level views, cameras, frames | the library |
 | `companion` | server and client entry points of `hlr_companion` | server entry point |
 | `windowless-client` | the windowless client mod | |
+| `stock-server` | the jar that lets a stock server draw | |
 | `server` | run of a dedicated server with the tests | |
 | `tests` | GameTests, client checks, stream measurement | |
 

@@ -8,6 +8,7 @@
 | windowless client | yes | no |
 | companion jar | `hlr-companion-neoforge-1.21.1-0.1.0.jar` | `hlr-companion-fabric-26.3-0.1.0.jar` |
 | library jar | `headless-level-renderer-neoforge-1.21.1-0.1.0.jar` | `headless-level-renderer-fabric-26.3-0.1.0.jar` |
+| stock server jar | `hlr-stock-server-neoforge-1.21.1-0.1.0.jar` | not needed |
 
 The companion jar carries the library jar, so nothing else needs installing beside it.
 
@@ -20,9 +21,13 @@ Drawing needs Linux with Mesa EGL.
   - the first start downloads the game's client jar and LWJGL from Mojang into `hlr-minecraft-client` in the game folder, 78 MB
   - later starts read that folder and need no network
   - delete `hlr-minecraft-client` to fetch again
-- NeoForge 1.21.1: a stock server loads the jar and answers `GET /`, and `GET /picture` fails with `NoClassDefFoundError: org/lwjgl/...`
-  - FML builds the server's `minecraft` module before mods load, from the server jars only, so the client classes cannot be added afterwards
-  - the Gradle server run has them: `./gradlew :neoforge-1.21.1:server:runServer`
+- NeoForge 1.21.1: a stock server draws
+  - put the companion jar and the stock server jar in `mods`; the stock server jar is a second file because FML does not load a mod from a jar that also provides a mod locator
+  - the first start runs the NeoForge installer for the client, which fetches the client libraries, and fetches LWJGL, about 85 MB in all from NeoForged and Mojang, into `hlr-minecraft-client` in the game folder, which ends up 31 MB; it took 54 s on the test machine against 18 s for a start with the folder in place
+  - later starts read that folder and need no network
+  - a first start with no network logs the error and goes on, and every picture answers 500
+  - delete `hlr-minecraft-client` to fetch again
+  - the jar writes a copy of the NeoForge server jar with the client classes added and points FML's `libraryDirectory` property at a folder holding it while the Minecraft module is built; the server's own files are not touched
 
 ## NeoForge 1.21.1
 

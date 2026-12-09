@@ -57,14 +57,14 @@
 - Depend on the mod `headless_level_renderer` in your `neoforge.mods.toml` or `fabric.mod.json`
 - Drawing on a dedicated server needs Linux with Mesa EGL
 - Fabric 26.3 server: a stock install with Fabric API and the jar in `mods` draws. The first start downloads the client jar and LWJGL, 78 MB, from Mojang into `hlr-minecraft-client` in the game folder. Later starts need no network
-- NeoForge 1.21.1 server: only the Gradle `runServer` draws. A stock install loads the jar and fails every picture with `NoClassDefFoundError: org/lwjgl/...`
+- NeoForge 1.21.1 server: a stock install with the companion jar and `hlr-stock-server` in `mods` draws. The first start downloads about 85 MB from Mojang and NeoForged (the NeoForge installer, the client libraries and LWJGL) into `hlr-minecraft-client` in the game folder, 54 s on the test machine. Later starts need no network
 
 ### Versions
 
 | | NeoForge 1.21.1 | Fabric 26.3 |
 | --- | --- | --- |
 | Java | 21 | 25 |
-| Stock dedicated server | - | yes |
+| Stock dedicated server | yes | yes |
 | Windowless client | yes | - |
 | Players on a server | yes | - |
 | Particles | yes | - |
@@ -92,7 +92,7 @@ camera.render()
 
 `hlr_companion` is a mod that serves the library to programs that are not mods. It is the only part that opens a socket.
 
-- Build with `./gradlew build` and put the jar from `neoforge-1.21.1/companion/build/libs` or `fabric-26.3/companion/build/libs` in `mods`. It carries the library
+- Build with `./gradlew build` and put the jar from `neoforge-1.21.1/companion/build/libs` or `fabric-26.3/companion/build/libs` in `mods`. It carries the library. A stock NeoForge server also needs the jar from `neoforge-1.21.1/stock-server/build/libs`
 - The socket `hlr-companion.sock` appears in the game folder. It is owner-only (mode `0600`) and is deleted when the server stops
 
 ```sh
@@ -125,10 +125,11 @@ curl -H "Authorization: Bearer $(cat hlr-companion-token)" \
 | module | |
 | --- | --- |
 | `api` | interfaces and values, no Minecraft code |
-| `install` | Mojang downloader, used by the Fabric 26.3 library to fetch client classes |
+| `install` | Mojang downloader, used by the Fabric 26.3 library and the NeoForge 1.21.1 stock server jar to fetch client classes |
 | `companion-http` | HTTP server on a socket or port, depends on `api` only |
 | `neoforge-1.21.1/render`, `fabric-26.3/render` | the library |
 | `neoforge-1.21.1/companion`, `fabric-26.3/companion` | the `hlr_companion` mod, which carries the library |
+| `neoforge-1.21.1/stock-server` | `hlr-stock-server`, a jar that lets a stock NeoForge server draw |
 | `neoforge-1.21.1/windowless-client` | a client with no window that serves the level of a server it has joined |
 
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers dev runs, GameTests and the stream measurement.
