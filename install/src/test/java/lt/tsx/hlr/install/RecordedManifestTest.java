@@ -101,4 +101,35 @@ class RecordedManifestTest {
         IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, () -> installer(OperatingSystem.LINUX).plan("0.0.1"));
         assertTrue(failure.getMessage().contains("0.0.1"));
     }
+
+    @Test
+    void clientRuntimePlanHasNoAssetObjects() throws IOException {
+        InstallPlan plan = installer(OperatingSystem.LINUX).planClientRuntime("1.21.1");
+        assertEquals(List.of("plain-1.0.jar", "lwjgl-3.3.3-natives-linux.jar", "not-on-mac-1.0.jar", "1.21.1.jar"),
+            plan.files().stream().map(file -> file.path().getFileName().toString()).toList());
+    }
+
+    @Test
+    void drawingClasspathHasOnlyLwjglAndTheClientJar() throws IOException {
+        DrawingClasspath.Fetched fetched = DrawingClasspath.fetchClientJarAndLibraries(installer(OperatingSystem.LINUX), "1.21.1");
+        assertEquals(List.of("lwjgl-3.3.3-natives-linux.jar", "1.21.1.jar"), classpathNames(new Installation("1.21.1", fetched.classpath(), "", root, "")));
+        assertTrue(fetched.downloadedBytes() > 0);
+    }
+
+    @Test
+    void drawingLibrariesLeaveOutTheClientJar() throws IOException {
+        DrawingClasspath.Fetched fetched = DrawingClasspath.fetchLibraries(installer(OperatingSystem.LINUX), "1.21.1");
+        assertEquals(List.of("lwjgl-3.3.3-natives-linux.jar"), fetched.classpath().stream().map(path -> path.getFileName().toString()).toList());
+    }
+
+    @Test
+    void drawingClasspathSecondStartNeedsNoNetwork() throws IOException {
+        DrawingClasspath.Fetched first = DrawingClasspath.fetchClientJarAndLibraries(installer(OperatingSystem.LINUX), "1.21.1");
+        Installer offline = installer(OperatingSystem.LINUX, uri -> {
+            throw new IOException("offline");
+        });
+        DrawingClasspath.Fetched second = DrawingClasspath.fetchClientJarAndLibraries(offline, "1.21.1");
+        assertEquals(first.classpath(), second.classpath());
+        assertEquals(0, second.downloadedBytes());
+    }
 }

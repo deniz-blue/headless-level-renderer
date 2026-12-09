@@ -3,6 +3,7 @@ package lt.tsx.hlr.install;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -53,11 +55,47 @@ public final class Installer {
     }
 
     public InstallPlan plan(String version) throws IOException {
+        JsonObject versionJson = versionJsonFromManifest(version);
+        InstallPlan runtime = clientRuntime(version, versionJson);
+        List<RemoteFile> files = new ArrayList<>(runtime.files());
+        Path assets = root.resolve("assets");
+        JsonObject indexEntry = versionJson.getAsJsonObject("assetIndex");
+        String indexId = indexEntry.get("id").getAsString();
+        JsonObject index = parse(fetchVerified(remote(indexEntry, assets.resolve("indexes").resolve(indexId + ".json"))));
+        for (var object : index.getAsJsonObject("objects").entrySet()) {
+            String hash = object.getValue().getAsJsonObject().get("hash").getAsString();
+            String path = hash.substring(0, 2) + "/" + hash;
+            files.add(new RemoteFile(resources.resolve(path), hash, object.getValue().getAsJsonObject().get("size").getAsLong(), assets.resolve("objects").resolve(path)));
+        }
+        Installation installation = new Installation(version, runtime.installation().classpath(), versionJson.get("mainClass").getAsString(), assets, indexId);
+        return new InstallPlan(installation, distinct(files));
+    }
+
+    public InstallPlan planClientRuntime(String version) throws IOException {
+        Optional<JsonObject> cached = cachedVersionJson(version);
+        return clientRuntime(version, cached.isPresent() ? cached.get() : versionJsonFromManifest(version));
+    }
+
+    private Optional<JsonObject> cachedVersionJson(String version) {
+        try {
+            return Optional.of(parse(Files.readAllBytes(versionFolder(version).resolve(version + ".json"))));
+        } catch (IOException | JsonParseException | IllegalStateException e) {
+            return Optional.empty();
+        }
+    }
+
+    private Path versionFolder(String version) {
+        return root.resolve("versions").resolve(version);
+    }
+
+    private JsonObject versionJsonFromManifest(String version) throws IOException {
         JsonObject listing = parse(downloads.fetch(manifest));
         JsonObject entry = versionEntry(listing, version);
-        Path versionFolder = root.resolve("versions").resolve(version);
-        JsonObject versionJson = parse(fetchVerified(new RemoteFile(URI.create(entry.get("url").getAsString()), entry.get("sha1").getAsString(), -1,
-            versionFolder.resolve(version + ".json"))));
+        return parse(fetchVerified(new RemoteFile(URI.create(entry.get("url").getAsString()), entry.get("sha1").getAsString(), -1,
+            versionFolder(version).resolve(version + ".json"))));
+    }
+
+    private InstallPlan clientRuntime(String version, JsonObject versionJson) {
         List<RemoteFile> files = new ArrayList<>();
         List<Path> classpath = new ArrayList<>();
         for (JsonElement element : versionJson.getAsJsonArray("libraries")) {
@@ -69,18 +107,11 @@ public final class Installer {
             files.add(file);
             classpath.add(file.path());
         }
-        RemoteFile client = remote(versionJson.getAsJsonObject("downloads").getAsJsonObject("client"), versionFolder.resolve(version + ".jar"));
+        RemoteFile client = remote(versionJson.getAsJsonObject("downloads").getAsJsonObject("client"), versionFolder(version).resolve(version + ".jar"));
         files.add(client);
         classpath.add(client.path());
         Path assets = root.resolve("assets");
-        JsonObject indexEntry = versionJson.getAsJsonObject("assetIndex");
-        String indexId = indexEntry.get("id").getAsString();
-        JsonObject index = parse(fetchVerified(remote(indexEntry, assets.resolve("indexes").resolve(indexId + ".json"))));
-        for (var object : index.getAsJsonObject("objects").entrySet()) {
-            String hash = object.getValue().getAsJsonObject().get("hash").getAsString();
-            String path = hash.substring(0, 2) + "/" + hash;
-            files.add(new RemoteFile(resources.resolve(path), hash, object.getValue().getAsJsonObject().get("size").getAsLong(), assets.resolve("objects").resolve(path)));
-        }
+        String indexId = versionJson.getAsJsonObject("assetIndex").get("id").getAsString();
         Installation installation = new Installation(version, classpath, versionJson.get("mainClass").getAsString(), assets, indexId);
         return new InstallPlan(installation, distinct(files));
     }
