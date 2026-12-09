@@ -9,9 +9,9 @@
 | companion jar | `hlr-companion-neoforge-1.21.1-0.1.0.jar` | `hlr-companion-fabric-26.3-0.1.0.jar` |
 | library jar | `headless-level-renderer-neoforge-1.21.1-0.1.0.jar` | `headless-level-renderer-fabric-26.3-0.1.0.jar` |
 
-The companion jar carries the library jar, so it is the only one a server needs.
+The companion jar carries the library jar, so nothing else needs installing beside it.
 
-Drawing on a server or a windowless client needs Linux with Mesa EGL.
+Drawing on a server or a windowless client needs Linux with Mesa EGL. A server also needs the game's client classes and LWJGL, which the Gradle server runs provide. A stock server install with the companion jar loads it and answers `GET /`, and fails `GET /picture` with `NoClassDefFoundError: org/lwjgl/...`.
 
 ## NeoForge 1.21.1
 

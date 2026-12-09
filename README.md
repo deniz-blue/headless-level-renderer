@@ -76,21 +76,28 @@ Every picture on this page came out of `GET /picture` on a dedicated server.
 | Java | 21 | 25 |
 | companion jar | `hlr-companion-neoforge-1.21.1-0.1.0.jar` | `hlr-companion-fabric-26.3-0.1.0.jar` |
 
-There are no published releases yet. Build the jars:
+There are no published releases yet. Build from a checkout:
 
 ```sh
 ./gradlew build
 ```
 
-The companion jar is in `neoforge-1.21.1/companion/build/libs` or `fabric-26.3/companion/build/libs`. It carries the library, so it is the only jar a server needs. Put it in `mods`.
+The companion jar is in `neoforge-1.21.1/companion/build/libs` or `fabric-26.3/companion/build/libs`. It carries the library, so nothing else needs installing beside it.
 
-Drawing on a server needs Linux with Mesa EGL. On Fabric 26.3, start the server with `-Dfabric.disableEnvironmentStrip=true` so the client classes stay visible to it. [docs/VERSIONS.md](docs/VERSIONS.md) lists what differs between the two versions.
+A dedicated server draws with the game's client classes and LWJGL, which the Gradle server runs have and a stock server install does not. Today the way to run one is from the checkout:
+
+```sh
+./gradlew :neoforge-1.21.1:server:runServer    # game folder neoforge-1.21.1/server/run
+./gradlew :fabric-26.3:companion:runServer     # game folder fabric-26.3/companion/run
+```
+
+A stock server with the companion jar in `mods` starts and answers `GET /`, but `GET /picture` fails with `NoClassDefFoundError: org/lwjgl/...`. Drawing on a server needs Linux with Mesa EGL. [docs/VERSIONS.md](docs/VERSIONS.md) lists what differs between the two versions.
 
 ## Quick start
 
 ### With curl
 
-Start the server. A socket appears in its folder:
+Start a server as above. A socket appears in its game folder:
 
 ```sh
 curl --unix-socket hlr-companion.sock http://x/
