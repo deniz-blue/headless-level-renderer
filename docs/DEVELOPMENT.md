@@ -10,7 +10,7 @@ No Minecraft or loader class in the root modules. Everything that touches the ga
 | --- | --- |
 | `api` | `LevelView`, `LevelCamera`, `RenderedFrame`, `ViewableLevels`, `PngEncoding` and their values |
 | `companion-http` | the socket and port server, its routes and its settings, on `api` only |
-| `install` | vanilla Minecraft downloader |
+| `install` | Mojang downloader: client jar, libraries and assets into a game-style folder; the Fabric 26.3 server uses it to fetch what drawing needs |
 
 | module | NeoForge 1.21.1 | Fabric 26.3 |
 | --- | --- | --- |

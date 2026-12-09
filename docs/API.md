@@ -4,10 +4,10 @@ The library: the `api` module and each version's `render` module, which together
 
 ## Using it
 
-- not on a Maven repository yet
-- `./gradlew build`, then put the jar from `neoforge-1.21.1/render/build/libs` or `fabric-26.3/render/build/libs` on your compile classpath
+- there is no Maven coordinate; `./gradlew build`, then put the jar from `neoforge-1.21.1/render/build/libs` or `fabric-26.3/render/build/libs` on your compile classpath
 - at run time the mod `headless_level_renderer` has to be loaded: the library jar, or [the companion jar](COMPANION.md), which carries it
 - declare it in your `neoforge.mods.toml` or `fabric.mod.json` as a dependency
+- on a Fabric 26.3 dedicated server the library fetches the game's client classes on first start, see [VERSIONS.md](VERSIONS.md#dedicated-servers)
 
 ```java
 LevelView view = LevelViews.open(level);
