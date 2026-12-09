@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.backend.opengl.GlBackend;
 import java.io.IOException;
 import java.net.Proxy;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
@@ -127,6 +128,13 @@ public final class HeadlessClient implements Executor {
         return device;
     }
 
+    // The server jar has an assets root of its own, and the game finds that one first and never reaches the client jar's.
+    private static Path vanillaAssets(Path gameDirectory) throws IOException {
+        Optional<Path> clientJar = ClientClassesOnServer.fetchedClientJar();
+        if (clientJar.isEmpty()) return gameDirectory.resolve("assets");
+        return FileSystems.newFileSystem(clientJar.get()).getPath("assets");
+    }
+
     private Runnable takeTask() {
         try {
             return tasks.take();
@@ -144,7 +152,7 @@ public final class HeadlessClient implements Executor {
         minecraft.services = services;
         // Fabric API adds mods' assets to the pack list in the Minecraft constructor, with a mixin that only applies to a client.
         PackRepository packs = new PackRepository(
-            new ClientPackSource(gameDirectory.resolve("assets"), LevelStorageSource.parseValidator(gameDirectory.resolve("allowed_symlinks.txt"))),
+            new ClientPackSource(vanillaAssets(gameDirectory), LevelStorageSource.parseValidator(gameDirectory.resolve("allowed_symlinks.txt"))),
             new ModResourcePackCreator(PackType.CLIENT_RESOURCES)
         );
         packs.reload();

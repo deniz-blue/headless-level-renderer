@@ -2,5 +2,8 @@ base.archivesName = 'headless-level-renderer-fabric-26.3'
 
 dependencies {
     api project(':api')
+    api project(':install')
+    include project(':api')
+    include project(':install')
     implementation "net.fabricmc.fabric-api:fabric-api:${parent.fabricApiVersion}"
 }
