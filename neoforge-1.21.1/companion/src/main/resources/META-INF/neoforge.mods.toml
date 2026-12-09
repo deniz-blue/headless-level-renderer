@@ -1,0 +1,25 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "hlr_companion"
+version = "${file.jarVersion}"
+displayName = "HLR Companion"
+displayTest = "IGNORE_ALL_VERSION"
+description = "Serves the game's levels to other programs on this machine: pictures from any camera, over a socket file."
+authors = "Deniz"
+
+[[dependencies.hlr_companion]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.hlr_companion]]
+modId = "headless_level_renderer"
+type = "required"
+versionRange = "[0.1,)"
+ordering = "AFTER"
+side = "BOTH"

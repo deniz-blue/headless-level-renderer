@@ -3,20 +3,17 @@ plugins {
 }
 
 ext.neoForgeVersion = '21.1.249'
-ext.minecraftLibraries = ['render', 'client-levels']
-ext.sharedModules = [':api', ':http']
 
 subprojects {
     apply plugin: 'net.neoforged.moddev'
     neoForge {
         version = parent.neoForgeVersion
         accessTransformers = files(parent.childProjects.keySet()
-            .collect { parent.file("$it/src/main/resources/META-INF/headlessmc-${it}.cfg") }
+            .collect { parent.file("$it/src/main/resources/META-INF/hlr-${it}.cfg") }
             .findAll { it.exists() })
     }
     dependencies {
         testImplementation files(sourceSets.main.compileClasspath)
         testRuntimeOnly files(sourceSets.main.runtimeClasspath)
     }
-    if (name in parent.minecraftLibraries) rootProject.addNestedJar(project)
 }

@@ -1,0 +1,36 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "headless_level_renderer"
+version = "${file.jarVersion}"
+displayName = "Headless Level Renderer"
+displayTest = "IGNORE_ALL_VERSION"
+description = "Draws pictures of a level from any camera, on a dedicated server or a windowless client. Opens no endpoint of its own."
+authors = "Deniz"
+
+[[dependencies.headless_level_renderer]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[accessTransformers]]
+file = "META-INF/hlr-render.cfg"
+
+[[mixins]]
+config = "hlr-render.mixins.json"
+
+[[mixins]]
+config = "hlr-create.mixins.json"
+requiredMods = ["create"]
+
+[[mixins]]
+config = "hlr-ponder.mixins.json"
+requiredMods = ["create"]
+
+[[mixins]]
+config = "hlr-flywheel.mixins.json"
+requiredMods = ["create"]

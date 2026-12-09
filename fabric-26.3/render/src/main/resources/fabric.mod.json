@@ -1,16 +1,18 @@
 {
   "schemaVersion": 1,
-  "id": "headlessmc_render",
+  "id": "headless_level_renderer",
   "version": "${version}",
-  "name": "HeadlessMC Render",
-  "license": "All Rights Reserved",
-  "accessWidener": "headlessmc-render.accesswidener",
+  "name": "Headless Level Renderer",
+  "description": "Draws pictures of a level from any camera on a dedicated server. Opens no endpoint of its own.",
+  "authors": ["Deniz"],
+  "license": "MIT",
+  "accessWidener": "hlr-render.accesswidener",
   "mixins": [
-    "headlessmc-render.mixins.json"
+    "hlr-render.mixins.json"
   ],
   "entrypoints": {
     "server": [
-      "lt.tsx.headlessmc.render.server.ServerRendering"
+      "lt.tsx.hlr.render.server.ServerRendering"
     ]
   },
   "environment": "*"

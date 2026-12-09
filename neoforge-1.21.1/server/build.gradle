@@ -1,12 +1,13 @@
-def modModules = parent.sharedModules + [':neoforge-1.21.1:render', ':neoforge-1.21.1:tests']
+def modModules = [':api', ':endpoint', ':neoforge-1.21.1:render', ':neoforge-1.21.1:tests', ':neoforge-1.21.1:companion']
 
 for (String module : modModules) {
     evaluationDependsOn(module)
 }
 
 dependencies {
+    implementation project(':neoforge-1.21.1:companion')
     implementation project(':neoforge-1.21.1:render')
-    implementation project(':http')
+    implementation project(':neoforge-1.21.1:tests')
     for (String module : ['lwjgl', 'lwjgl-opengl', 'lwjgl-stb', 'lwjgl-glfw']) {
         additionalRuntimeClasspath "org.lwjgl:${module}:3.3.3"
         additionalRuntimeClasspath "org.lwjgl:${module}:3.3.3:natives-linux"
@@ -30,15 +31,18 @@ neoForge {
             programArgument '--nogui'
             jvmArgument '-Xmx3G'
             systemProperty 'neoforge.enableGameTest', 'true'
-            systemProperty 'neoforge.enabledGameTestNamespaces', 'headlessmc'
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'headless_level_renderer'
         }
     }
     mods {
-        headlessmc {
-            for (String module : modModules) {
-                sourceSet project(module).sourceSets.main
-            }
-            sourceSet sourceSets.main
+        headless_level_renderer {
+            sourceSet project(':api').sourceSets.main
+            sourceSet project(':neoforge-1.21.1:render').sourceSets.main
+            sourceSet project(':neoforge-1.21.1:tests').sourceSets.main
+        }
+        hlr_companion {
+            sourceSet project(':endpoint').sourceSets.main
+            sourceSet project(':neoforge-1.21.1:companion').sourceSets.main
         }
     }
 }

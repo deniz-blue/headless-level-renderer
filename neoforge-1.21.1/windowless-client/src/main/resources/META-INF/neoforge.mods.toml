@@ -1,0 +1,28 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "hlr_windowless_client"
+version = "${file.jarVersion}"
+displayName = "HLR Windowless Client"
+displayTest = "IGNORE_ALL_VERSION"
+description = "A client without a window: joins an offline-mode server and keeps its level current for the companion to draw."
+authors = "Deniz"
+
+[[dependencies.hlr_windowless_client]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.hlr_windowless_client]]
+modId = "hlr_companion"
+type = "required"
+versionRange = "[0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[mixins]]
+config = "hlr-windowless-client.mixins.json"

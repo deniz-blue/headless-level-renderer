@@ -1,0 +1,35 @@
+evaluationDependsOn(':api')
+evaluationDependsOn(':endpoint')
+evaluationDependsOn(':neoforge-1.21.1:render')
+evaluationDependsOn(':neoforge-1.21.1:tests')
+
+base.archivesName = 'hlr-companion-neoforge-1.21.1'
+
+dependencies {
+    implementation project(':neoforge-1.21.1:render')
+    implementation project(':endpoint')
+    jarJar(project(':neoforge-1.21.1:render'))
+}
+
+jar {
+    from project(':endpoint').sourceSets.main.output
+}
+
+neoForge {
+    runs {
+        client {
+            client()
+            jvmArgument '-Xmx3G'
+        }
+    }
+    mods {
+        headless_level_renderer {
+            sourceSet project(':api').sourceSets.main
+            sourceSet project(':neoforge-1.21.1:render').sourceSets.main
+        }
+        hlr_companion {
+            sourceSet project(':endpoint').sourceSets.main
+            sourceSet sourceSets.main
+        }
+    }
+}

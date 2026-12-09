@@ -8,7 +8,7 @@ ext.fabricApiVersion = '0.168.0+26.3'
 
 subprojects {
     apply plugin: 'net.fabricmc.fabric-loom'
-    group = 'lt.tsx.headlessmc.fabric'
+    group = 'lt.tsx.hlr.fabric'
     java.toolchain.languageVersion = JavaLanguageVersion.of(25)
     dependencies {
         minecraft "com.mojang:minecraft:${parent.minecraftVersion}"
@@ -23,6 +23,6 @@ subprojects {
             expand 'version': modVersion
         }
     }
-    def accessWidener = file("src/main/resources/headlessmc-${name}.accesswidener")
+    def accessWidener = file("src/main/resources/hlr-${name}.accesswidener")
     if (accessWidener.exists()) loom.accessWidenerPath = accessWidener
 }

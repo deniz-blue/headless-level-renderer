@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.engine_room.flywheel.impl.mixin",
+  "plugin": "lt.tsx.hlr.render.server.ClientClassesOnServer",
+  "compatibilityLevel": "JAVA_21",
+  "server": [
+    "PoseStackMixin"
+  ]
+}

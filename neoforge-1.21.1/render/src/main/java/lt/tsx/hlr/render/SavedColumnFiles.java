@@ -1,0 +1,41 @@
+package lt.tsx.hlr.render;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.Util;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.storage.EntityStorage;
+import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.storage.LevelResource;
+
+final class SavedColumnFiles {
+    private final ServerLevel level;
+    private final Path chunkRegions;
+    private final Path entityRegions;
+
+    SavedColumnFiles(ServerLevel level) {
+        this.level = level;
+        Path dimension = DimensionType.getStorageFolder(level.dimension(), level.getServer().getWorldPath(LevelResource.ROOT));
+        this.chunkRegions = dimension.resolve("region");
+        this.entityRegions = dimension.resolve("entities");
+    }
+
+    CompletableFuture<SavedColumn> read(ChunkPos column) {
+        // RegionFileStorage creates the region file it is asked to read from.
+        String region = "r." + column.getRegionX() + "." + column.getRegionZ() + ".mca";
+        if (!Files.exists(chunkRegions.resolve(region))) return CompletableFuture.completedFuture(SavedColumn.NEVER_GENERATED);
+        CompletableFuture<Optional<CompoundTag>> entities = Files.exists(entityRegions.resolve(region)) ? readEntities(column) : CompletableFuture.completedFuture(Optional.empty());
+        return level.getChunkSource().chunkMap.readChunk(column)
+            .thenCombineAsync(entities, (chunk, entityChunk) -> SavedColumn.parse(level, chunk, entityChunk), Util.backgroundExecutor());
+    }
+
+    private CompletableFuture<Optional<CompoundTag>> readEntities(ChunkPos column) {
+        SimpleRegionStorage storage = ((EntityStorage) level.entityManager.permanentStorage).simpleRegionStorage;
+        return storage.read(column).thenApplyAsync(tag -> tag.map(saved -> storage.upgradeChunkTag(saved, -1)), Util.backgroundExecutor());
+    }
+}

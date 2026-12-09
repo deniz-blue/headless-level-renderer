@@ -1,0 +1,35 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "lt.tsx.hlr.render.mixin",
+  "plugin": "lt.tsx.hlr.render.server.ClientClassesOnServer",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "CatnipEntityLightMixin",
+    "LineStateShardMixin",
+    "ModelBlockRendererMixin",
+    "ShaderInstanceMixin"
+  ],
+  "server": [
+    "GameRendererMixin",
+    "LevelDetachedLightMixin",
+    "LevelParticleRecordingMixin",
+    "LivingEntityRendererMixin",
+    "MapInstanceMixin",
+    "MapRendererMixin",
+    "ServerChunkCacheMixin"
+  ],
+  "client": [
+    "DistantHorizonsOverridesMixin",
+    "DistantHorizonsRenderWrapperMixin",
+    "FlywheelShadersModHelperMixin",
+    "FlywheelVisualizationMixin",
+    "IrisDistantHorizonsHandlersMixin",
+    "IrisShaderPackMixin",
+    "IrisWorldRenderingSettingsMixin",
+    "LevelRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

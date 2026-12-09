@@ -6,7 +6,7 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'headlessmc'
-include 'api', 'http', 'install'
-include 'neoforge-1.21.1:render', 'neoforge-1.21.1:client-levels', 'neoforge-1.21.1:client', 'neoforge-1.21.1:client-companion', 'neoforge-1.21.1:server', 'neoforge-1.21.1:tests'
-include 'fabric-26.3:render', 'fabric-26.3:server'
+rootProject.name = 'headless-level-renderer'
+include 'api', 'endpoint', 'install'
+include 'neoforge-1.21.1:render', 'neoforge-1.21.1:companion', 'neoforge-1.21.1:windowless-client', 'neoforge-1.21.1:server', 'neoforge-1.21.1:tests'
+include 'fabric-26.3:render', 'fabric-26.3:companion'

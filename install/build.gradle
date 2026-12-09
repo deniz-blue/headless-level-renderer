@@ -3,5 +3,5 @@ dependencies {
 }
 
 test {
-    systemProperty 'headlessmc.offline', providers.gradleProperty('offline').getOrElse('false')
+    systemProperty 'hlr.offline', providers.gradleProperty('offline').getOrElse('false')
 }

@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "lt.tsx.hlr.client.windowless.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "GlxMixin",
+    "MinecraftMixin",
+    "RenderSystemMixin",
+    "SoundEngineMixin",
+    "WindowMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

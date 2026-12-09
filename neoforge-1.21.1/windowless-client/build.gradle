@@ -1,0 +1,48 @@
+def modModules = [':api', ':endpoint', ':neoforge-1.21.1:render', ':neoforge-1.21.1:tests', ':neoforge-1.21.1:companion']
+
+for (String module : modModules) {
+    evaluationDependsOn(module)
+}
+
+base.archivesName = 'hlr-windowless-client-neoforge-1.21.1'
+
+dependencies {
+    implementation project(':neoforge-1.21.1:render')
+    implementation project(':neoforge-1.21.1:companion')
+    implementation project(':neoforge-1.21.1:tests')
+}
+
+def copyClientDefaultConfigs = tasks.register('copyClientDefaultConfigs', Copy) {
+    from 'defaultconfigs'
+    into 'run/defaultconfigs'
+}
+
+tasks.named { it == 'prepareClientRun' }.configureEach {
+    dependsOn copyClientDefaultConfigs
+}
+
+neoForge {
+    runs {
+        client {
+            client()
+            jvmArgument '-Xmx2G'
+            if (providers.gradleProperty('contractChecks').present) systemProperty 'hlr.contractChecks', 'true'
+            if (providers.gradleProperty('username').present) programArguments.addAll '--username', providers.gradleProperty('username').get()
+            if (providers.gradleProperty('join').present) programArguments.addAll '--quickPlayMultiplayer', providers.gradleProperty('join').get()
+        }
+    }
+    mods {
+        headless_level_renderer {
+            sourceSet project(':api').sourceSets.main
+            sourceSet project(':neoforge-1.21.1:render').sourceSets.main
+            sourceSet project(':neoforge-1.21.1:tests').sourceSets.main
+        }
+        hlr_companion {
+            sourceSet project(':endpoint').sourceSets.main
+            sourceSet project(':neoforge-1.21.1:companion').sourceSets.main
+        }
+        hlr_windowless_client {
+            sourceSet sourceSets.main
+        }
+    }
+}
