@@ -5,7 +5,7 @@
 | runs on | NeoForge 1.21.1 | Fabric 26.3 |
 | --- | --- | --- |
 | dedicated server: any of its levels | yes | yes |
-| client, windowed or [windowless](../README.md#windowless-client): the server it has joined | yes | no |
+| client, windowed or [windowless](VERSIONS.md#windowless-client): the server it has joined | yes | no |
 
 One jar per version carries the library with it. The mod id is `hlr_companion`.
 
