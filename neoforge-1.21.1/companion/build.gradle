@@ -6,8 +6,8 @@ evaluationDependsOn(':neoforge-1.21.1:tests')
 base.archivesName = 'hlr-companion-neoforge-1.21.1'
 
 dependencies {
-    implementation project(':neoforge-1.21.1:render')
-    implementation project(':endpoint')
+    compileOnly project(':neoforge-1.21.1:render')
+    compileOnly project(':endpoint')
     jarJar(project(':neoforge-1.21.1:render'))
 }
 

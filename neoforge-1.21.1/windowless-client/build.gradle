@@ -7,9 +7,7 @@ for (String module : modModules) {
 base.archivesName = 'hlr-windowless-client-neoforge-1.21.1'
 
 dependencies {
-    implementation project(':neoforge-1.21.1:render')
-    implementation project(':neoforge-1.21.1:companion')
-    implementation project(':neoforge-1.21.1:tests')
+    compileOnly project(':neoforge-1.21.1:render')
 }
 
 def copyClientDefaultConfigs = tasks.register('copyClientDefaultConfigs', Copy) {
