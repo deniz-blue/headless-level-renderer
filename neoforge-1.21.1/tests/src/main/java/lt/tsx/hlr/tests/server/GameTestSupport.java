@@ -6,6 +6,7 @@ import lt.tsx.hlr.api.Image;
 import lt.tsx.hlr.api.LevelView;
 import lt.tsx.hlr.api.RenderedFrame;
 import lt.tsx.hlr.render.LevelViews;
+import lt.tsx.hlr.render.PictureViews;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
@@ -24,6 +25,13 @@ final class GameTestSupport {
 
     static CompletableFuture<Image> pictureOf(ServerLevel level, CameraPose pose, int width, int height) {
         LevelView view = LevelViews.open(level);
+        return view.createCamera(pose, width, height).render()
+            .whenComplete((frame, failure) -> view.close())
+            .thenApply(RenderedFrame::pixels);
+    }
+
+    static CompletableFuture<Image> pictureThroughKeptView(ServerLevel level, CameraPose pose, int width, int height) {
+        LevelView view = PictureViews.borrow(level, pose);
         return view.createCamera(pose, width, height).render()
             .whenComplete((frame, failure) -> view.close())
             .thenApply(RenderedFrame::pixels);

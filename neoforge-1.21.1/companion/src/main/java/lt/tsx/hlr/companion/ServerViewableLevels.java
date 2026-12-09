@@ -9,6 +9,7 @@ import lt.tsx.hlr.api.LevelView;
 import lt.tsx.hlr.api.ViewableLevel;
 import lt.tsx.hlr.api.ViewableLevels;
 import lt.tsx.hlr.render.LevelViews;
+import lt.tsx.hlr.render.PictureViews;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -33,6 +34,11 @@ final class ServerViewableLevels implements ViewableLevels {
         @Override
         public LevelView openView() {
             return LevelViews.open(level);
+        }
+
+        @Override
+        public LevelView openViewForPicture(CameraPose pose) {
+            return PictureViews.borrow(level, pose);
         }
 
         @Override

@@ -27,7 +27,7 @@ final class LevelPicture {
             () -> new IllegalArgumentException(level.id() + " has no player, so a Picture needs a camera")
         );
         long start = System.nanoTime();
-        LevelView view = level.openView();
+        LevelView view = level.openViewForPicture(pose);
         LevelCamera camera = view.createCamera(pose, request.width(), request.height(), request.options());
         return camera.render().whenComplete((frame, failure) -> {
             FrameStatistics statistics = camera.takeStatistics();

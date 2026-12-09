@@ -83,6 +83,9 @@ Answers `image/png`, with `X-Image-Size: WIDTHxHEIGHT`.
 
 - `session` may be left out while there is only one; a server also takes `overworld` for `minecraft:overworld`
 - `x`, `y`, `z`, `yaw`, `pitch`: all five or none, and a server needs them
+- a server keeps the view of a picture for the next picture of the same level, which then draws again only what changed or came into range
+  - it is closed after 60 seconds without a picture, or sooner when the heap after a collection is over 80 % full; `-Dhlr.keptViewSeconds=N` changes the 60, and 0 keeps none
+  - it holds 20 to 70 MB of heap and the vertex data of its sections in video memory; measured on two test worlds, that was 24 to 43 MB at `distanceInChunks=6`, 47 to 149 MB at 12 and about 150 MB at 24
 
 | status | |
 | --- | --- |

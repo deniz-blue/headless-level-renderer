@@ -70,6 +70,10 @@ final class SectionCopies implements BiomeResolver {
         this.biomeOutsideCopies = level.getBiome(camera);
     }
 
+    boolean hasBiomeOutsideCopies(Holder<Biome> biome) {
+        return biomeOutsideCopies.equals(biome);
+    }
+
     int minSection() {
         return minSection;
     }

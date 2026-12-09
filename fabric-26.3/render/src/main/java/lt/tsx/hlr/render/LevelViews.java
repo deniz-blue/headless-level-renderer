@@ -31,9 +31,11 @@ public final class LevelViews {
         renderThread.startFailure().ifPresent(failure -> OPEN.forEach(view -> view.fail(failure)));
         if (!renderThread.isStarted()) return;
         for (MinecraftLevelView view : OPEN) tick(view);
+        PictureViews.closeUnused();
     }
 
     public static void closeServerViews() {
+        PictureViews.forgetAll();
         OPEN.forEach(MinecraftLevelView::close);
         OPEN.clear();
     }

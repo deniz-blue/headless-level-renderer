@@ -73,6 +73,10 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
         this.biomeOutsideCopies = level.getBiome(camera);
     }
 
+    boolean hasBiomeOutsideCopies(Holder<Biome> biome) {
+        return biomeOutsideCopies.equals(biome);
+    }
+
     int minSection() {
         return minSection;
     }

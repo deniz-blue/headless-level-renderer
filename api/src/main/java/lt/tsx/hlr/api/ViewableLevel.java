@@ -10,5 +10,9 @@ public interface ViewableLevel {
 
     LevelView openView();
 
+    default LevelView openViewForPicture(CameraPose pose) {
+        return openView();
+    }
+
     Optional<CameraPose> playerEyes();
 }

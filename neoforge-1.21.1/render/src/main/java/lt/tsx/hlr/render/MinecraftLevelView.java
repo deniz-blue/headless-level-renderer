@@ -20,6 +20,7 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Executor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -34,6 +35,7 @@ public final class MinecraftLevelView implements LevelView {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ThreadMXBean THREADS = ManagementFactory.getThreadMXBean();
     private static final long COPY_BUDGET_NANOS_PER_TICK = 3_000_000;
+    private static final int MAXIMUM_CHANGES_WHILE_WITHOUT_CAMERAS = 20_000;
 
     private final Level level;
     private final ViewColumns columns;
@@ -43,6 +45,8 @@ public final class MinecraftLevelView implements LevelView {
     private final Map<Boolean, SectionMeshes> meshesBySmoothLighting = new ConcurrentHashMap<>();
     private volatile SubLevelPlots plots = SubLevelPlots.NONE;
     private volatile boolean closed;
+    private volatile long lastCameraClosedNanos = System.nanoTime();
+    private final AtomicInteger changesWithoutCameras = new AtomicInteger();
 
     private @Nullable SectionCopies copies;
     private final LongSet copiedColumns = new LongOpenHashSet();
@@ -62,6 +66,7 @@ public final class MinecraftLevelView implements LevelView {
         if (closed) throw new IllegalStateException("the view is closed");
         MinecraftLevelCamera camera = new MinecraftLevelCamera(this, pose, width, height, options);
         cameras.add(camera);
+        changesWithoutCameras.set(0);
         return camera;
     }
 
@@ -107,10 +112,25 @@ public final class MinecraftLevelView implements LevelView {
 
     void remove(MinecraftLevelCamera camera) {
         cameras.remove(camera);
+        if (cameras.isEmpty()) lastCameraClosedNanos = System.nanoTime();
+    }
+
+    boolean hasBeenWithoutCamerasFor(long nanos) {
+        return cameras.isEmpty() && System.nanoTime() - lastCameraClosedNanos >= nanos;
+    }
+
+    boolean hasCameras() {
+        return !cameras.isEmpty();
+    }
+
+    boolean canTakePictureAt(CameraPose pose) {
+        SectionCopies copies = this.copies;
+        return copies == null || copies.hasBiomeOutsideCopies(level.getBiome(BlockPos.containing(pose.x(), pose.y(), pose.z())));
     }
 
     void sectionChanged(long section) {
         changedSections.add(section);
+        if (cameras.isEmpty() && changesWithoutCameras.incrementAndGet() > MAXIMUM_CHANGES_WHILE_WITHOUT_CAMERAS) close();
     }
 
     boolean isReadyFor(Viewpoint viewpoint, LongSet awaitedColumns) {
@@ -119,6 +139,7 @@ public final class MinecraftLevelView implements LevelView {
     }
 
     void tick() {
+        if (cameras.isEmpty()) return;
         long start = System.nanoTime();
         long startCpu = THREADS.getCurrentThreadCpuTime();
         columns.readLevel(() -> readChanges(start));
