@@ -2,10 +2,10 @@ base.archivesName = 'hlr-companion-fabric-26.3'
 
 dependencies {
     implementation project(':fabric-26.3:render')
-    implementation project(':endpoint')
+    implementation project(':companion-http')
     implementation "net.fabricmc.fabric-api:fabric-api:${parent.fabricApiVersion}"
     include project(':fabric-26.3:render')
-    include project(':endpoint')
+    include project(':companion-http')
     include project(':api')
 }
 

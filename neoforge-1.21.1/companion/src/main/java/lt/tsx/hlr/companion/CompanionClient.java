@@ -1,6 +1,6 @@
 package lt.tsx.hlr.companion;
 
-import lt.tsx.hlr.endpoint.CompanionEndpoint;
+import lt.tsx.hlr.companion.http.CompanionEndpoint;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;

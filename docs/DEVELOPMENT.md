@@ -9,7 +9,7 @@ No Minecraft or loader class in the root modules. Everything that touches the ga
 | root module | holds |
 | --- | --- |
 | `api` | `LevelView`, `LevelCamera`, `RenderedFrame`, `ViewableLevels`, `PngEncoding` and their values |
-| `endpoint` | the socket and port server, its routes and its settings, on `api` only |
+| `companion-http` | the socket and port server, its routes and its settings, on `api` only |
 | `install` | vanilla Minecraft downloader |
 
 | module | NeoForge 1.21.1 | Fabric 26.3 |

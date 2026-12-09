@@ -1,7 +1,7 @@
 package lt.tsx.hlr.companion;
 
 import java.util.concurrent.atomic.AtomicReference;
-import lt.tsx.hlr.endpoint.CompanionEndpoint;
+import lt.tsx.hlr.companion.http.CompanionEndpoint;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 

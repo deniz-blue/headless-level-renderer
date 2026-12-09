@@ -1,4 +1,4 @@
-def modModules = [':api', ':endpoint', ':neoforge-1.21.1:render', ':neoforge-1.21.1:tests', ':neoforge-1.21.1:companion']
+def modModules = [':api', ':companion-http', ':neoforge-1.21.1:render', ':neoforge-1.21.1:tests', ':neoforge-1.21.1:companion']
 
 for (String module : modModules) {
     evaluationDependsOn(module)
@@ -36,7 +36,7 @@ neoForge {
             sourceSet project(':neoforge-1.21.1:tests').sourceSets.main
         }
         hlr_companion {
-            sourceSet project(':endpoint').sourceSets.main
+            sourceSet project(':companion-http').sourceSets.main
             sourceSet project(':neoforge-1.21.1:companion').sourceSets.main
         }
         hlr_windowless_client {

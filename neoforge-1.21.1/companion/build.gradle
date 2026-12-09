@@ -1,5 +1,5 @@
 evaluationDependsOn(':api')
-evaluationDependsOn(':endpoint')
+evaluationDependsOn(':companion-http')
 evaluationDependsOn(':neoforge-1.21.1:render')
 evaluationDependsOn(':neoforge-1.21.1:tests')
 
@@ -7,12 +7,12 @@ base.archivesName = 'hlr-companion-neoforge-1.21.1'
 
 dependencies {
     compileOnly project(':neoforge-1.21.1:render')
-    compileOnly project(':endpoint')
+    compileOnly project(':companion-http')
     jarJar(project(':neoforge-1.21.1:render'))
 }
 
 jar {
-    from project(':endpoint').sourceSets.main.output
+    from project(':companion-http').sourceSets.main.output
 }
 
 neoForge {
@@ -28,7 +28,7 @@ neoForge {
             sourceSet project(':neoforge-1.21.1:render').sourceSets.main
         }
         hlr_companion {
-            sourceSet project(':endpoint').sourceSets.main
+            sourceSet project(':companion-http').sourceSets.main
             sourceSet sourceSets.main
         }
     }

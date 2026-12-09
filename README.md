@@ -145,7 +145,7 @@ The library opens no socket and no port. [docs/API.md](docs/API.md) has the rest
 | module | |
 | --- | --- |
 | `api` | the interfaces and values, no Minecraft code |
-| `endpoint` | the HTTP server on a socket or port, depends on `api` only |
+| `companion-http` | the HTTP server on a socket or port, depends on `api` only |
 | `neoforge-1.21.1/render`, `fabric-26.3/render` | the library for each version |
 | `neoforge-1.21.1/companion`, `fabric-26.3/companion` | the `hlr_companion` mod, which carries the library |
 | `neoforge-1.21.1/windowless-client` | a client with no window, for serving the level of a server it has joined |
