@@ -178,10 +178,12 @@ public final class MinecraftLevelCamera implements LevelCamera {
     }
 
     void tick(LongSet awaitedColumns) {
-        CameraPose pose = this.pose;
-        lighting = LevelLighting.of(level, options.brightness());
-        sky = LevelSky.of(level, pose, options.distanceInChunks());
-        if (!level.isClientSide() && stream != null) streamParticles.tick(view.columns(), pose, options.distanceInChunks());
+        if (stream != null) {
+            CameraPose pose = this.pose;
+            lighting = LevelLighting.of(level, options.brightness());
+            sky = LevelSky.of(level, pose, options.distanceInChunks());
+            if (!level.isClientSide()) streamParticles.tick(view.columns(), pose, options.distanceInChunks());
+        }
         for (PendingFrame pending : framesBeingCopiedFor) {
             if (view.isReadyFor(new Viewpoint(pending.pose, width, height, options, false, true), awaitedColumns)) requestDraw(pending);
         }

@@ -164,7 +164,7 @@ public final class MinecraftLevelCamera implements LevelCamera {
     }
 
     void tick(LongSet awaitedColumns) {
-        environment = LevelEnvironment.of(view.level(), pose, options);
+        if (stream != null) environment = LevelEnvironment.of(view.level(), pose, options);
         for (PendingFrame pending : framesBeingCopiedFor) {
             if (view.isReadyFor(new Viewpoint(pending.pose, width, height, options, false, true), awaitedColumns)) requestDraw(pending);
         }
