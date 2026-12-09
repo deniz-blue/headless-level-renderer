@@ -1,13 +1,16 @@
 package lt.tsx.headlessmc.render;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.CardinalLighting;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
@@ -26,6 +29,12 @@ import org.jspecify.annotations.Nullable;
 final class SectionCopies implements BiomeResolver {
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
     private static final int FULL_LIGHT = 15;
+    private static final int BIOME_BLEND_RADIUS = 2;
+    private static final int BIOME_BLEND_SAMPLES = (2 * BIOME_BLEND_RADIUS + 1) * (2 * BIOME_BLEND_RADIUS + 1);
+    private static final int NOT_RESOLVED = -1;
+
+    private record ColorLayer(ColorResolver resolver, int y) {
+    }
 
     record SectionCopy(
         @Nullable PalettedContainer<BlockState> blocks,
@@ -40,6 +49,7 @@ final class SectionCopies implements BiomeResolver {
     }
 
     private final Map<Long, SectionCopy> sections = new ConcurrentHashMap<>();
+    private final Map<Long, Map<ColorLayer, int[]>> resolvedColors = new ConcurrentHashMap<>();
     private final int minSection;
     private final int maxSection;
     private final int minY;
@@ -101,13 +111,15 @@ final class SectionCopies implements BiomeResolver {
             }
         }
         // LevelChunkSection swaps in a new biome container instead of writing into the one it has, so holding it is a snapshot.
-        sections.put(pos.asLong(), new SectionCopy(
+        SectionCopy previous = sections.put(pos.asLong(), new SectionCopy(
             section.hasOnlyAir() ? null : section.getStates().copy(), section.getBiomes(), blockLight == null ? null : blockLight.copy(), skyLight, fromAbove
         ));
+        if (previous == null || previous.biomes() != section.getBiomes()) forgetResolvedColorsAround(pos.x(), pos.z());
     }
 
     void forgetColumn(int chunkX, int chunkZ) {
         for (int y = minSection; y <= maxSection; y++) sections.remove(SectionPos.asLong(chunkX, y, chunkZ));
+        forgetResolvedColorsAround(chunkX, chunkZ);
     }
 
     @Nullable SectionCopy section(int sectionX, int sectionY, int sectionZ) {
@@ -135,7 +147,41 @@ final class SectionCopies implements BiomeResolver {
     }
 
     int blockTint(BlockPos pos, ColorResolver resolver) {
-        return resolver.getColor(biomeManager.getBiome(pos).value(), pos.getX(), pos.getZ());
+        int red = 0;
+        int green = 0;
+        int blue = 0;
+        for (int x = pos.getX() - BIOME_BLEND_RADIUS; x <= pos.getX() + BIOME_BLEND_RADIUS; x++) {
+            for (int z = pos.getZ() - BIOME_BLEND_RADIUS; z <= pos.getZ() + BIOME_BLEND_RADIUS; z++) {
+                int color = resolvedColor(resolver, x, pos.getY(), z);
+                red += ARGB.red(color);
+                green += ARGB.green(color);
+                blue += ARGB.blue(color);
+            }
+        }
+        return ARGB.color(red / BIOME_BLEND_SAMPLES, green / BIOME_BLEND_SAMPLES, blue / BIOME_BLEND_SAMPLES);
+    }
+
+    private int resolvedColor(ColorResolver resolver, int x, int y, int z) {
+        int[] layer = resolvedColors
+            .computeIfAbsent(ChunkPos.pack(x >> 4, z >> 4), column -> new ConcurrentHashMap<>())
+            .computeIfAbsent(new ColorLayer(resolver, y), key -> newColorLayer());
+        int index = (x & 15) | (z & 15) << 4;
+        if (layer[index] == NOT_RESOLVED) {
+            layer[index] = resolver.getColor(biomeManager.getBiome(new BlockPos(x, y, z)).value(), x, z);
+        }
+        return layer[index];
+    }
+
+    private static int[] newColorLayer() {
+        int[] layer = new int[16 * 16];
+        Arrays.fill(layer, NOT_RESOLVED);
+        return layer;
+    }
+
+    private void forgetResolvedColorsAround(int chunkX, int chunkZ) {
+        for (int x = chunkX - 1; x <= chunkX + 1; x++) {
+            for (int z = chunkZ - 1; z <= chunkZ + 1; z++) resolvedColors.remove(ChunkPos.pack(x, z));
+        }
     }
 
     @Override
