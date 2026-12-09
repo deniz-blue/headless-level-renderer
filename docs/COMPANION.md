@@ -86,6 +86,10 @@ Answers `image/png`, with `X-Image-Size: WIDTHxHEIGHT`.
 - a server keeps the view of a picture for the next picture of the same level, which then draws again only what changed or came into range
   - it is closed after 60 seconds without a picture, or sooner when the heap after a collection is over 80 % full; `-Dhlr.keptViewSeconds=N` changes the 60, and 0 keeps none
   - it holds 20 to 70 MB of heap and the vertex data of its sections in video memory; measured on two test worlds, that was 24 to 43 MB at `distanceInChunks=6`, 47 to 149 MB at 12 and about 150 MB at 24
+  - the server process does not give that memory back to the system when the view closes, and this is not a leak: 20 pictures in a row at `distanceInChunks=12`, each after the last view closed and a full collection, stayed flat after the third (1.21.1: 1416 MB resident with 242 MB of live heap; 26.3: 1899 MB with 333 MB)
+  - what stays is heap the collector has not returned to the system (G1 keeps what it has committed), free memory glibc keeps in its arenas, and driver buffers
+  - starting the server with `-XX:G1PeriodicGCInterval=5000 -XX:MaxHeapFreeRatio=30 -XX:MinHeapFreeRatio=10` gave back about a third of it (1.21.1: 1641 to 1025 MB after 8 pictures, 26.3: 2125 to 1311 MB), and adding `-XX:+UnlockExperimentalVMOptions -XX:TrimNativeHeapInterval=5000` (Java 21 and later) another 200 MB on 1.21.1; repeat pictures ran at 0.8 to 0.9 per second with the flags and 0.8 without, and the images were byte for byte the same
+  - the periodic collection costs idle CPU: about 100 to 140 ms per second with the 5000 ms interval, 70 with 10000 and 54 with 30000, against 30 to 55 without; 10000 gave back nearly as much as 5000
 
 | status | |
 | --- | --- |
