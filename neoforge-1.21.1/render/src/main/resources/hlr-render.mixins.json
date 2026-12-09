@@ -8,6 +8,7 @@
     "CatnipEntityLightMixin",
     "LineStateShardMixin",
     "ModelBlockRendererMixin",
+    "SectionCompilerMixin",
     "ShaderInstanceMixin"
   ],
   "server": [
