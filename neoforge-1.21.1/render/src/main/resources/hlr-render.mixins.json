@@ -8,11 +8,15 @@
     "ArmadilloAnimationsInvoker",
     "CamelAnimationsInvoker",
     "CatnipEntityLightMixin",
+    "ConduitRotationAccessor",
     "LevelRendererStarsInvoker",
     "LineStateShardMixin",
     "ModelBlockRendererMixin",
     "SectionCompilerMixin",
-    "ShaderInstanceMixin"
+    "ShaderInstanceMixin",
+    "SpawnerSpinAccessor",
+    "TrialSpawnerSpinAccessor",
+    "VaultClientDataInvoker"
   ],
   "server": [
     "BreezeAnimationsMixin",

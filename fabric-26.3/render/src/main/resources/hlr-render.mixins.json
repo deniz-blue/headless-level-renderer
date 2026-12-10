@@ -9,6 +9,7 @@
     "BlockEntityWithBoundingBoxRendererMixin",
     "BreezeAnimationsMixin",
     "CamelAnimationsInvoker",
+    "ConduitRotationAccessor",
     "CopperGolemAnimationsInvoker",
     "CreakingAnimationsInvoker",
     "RabbitAnimationsInvoker",
@@ -17,7 +18,9 @@
     "MinecraftServerMixin",
     "SectionCompilerMixin",
     "ServerChunkCacheMixin",
-    "SkinManagerMixin"
+    "SkinManagerMixin",
+    "SpawnerSpinAccessor",
+    "TrialSpawnerSpinAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

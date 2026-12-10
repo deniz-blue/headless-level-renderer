@@ -16,14 +16,21 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
 import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.monster.breeze.Breeze;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SkullBlock;
 import net.minecraft.world.level.block.entity.EnchantingTableBlockEntity;
+import net.minecraft.world.level.block.entity.SkullBlockEntity;
+import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
+import net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity;
+import net.minecraft.world.level.block.entity.vault.VaultBlockEntity;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 @PrefixGameTestTemplate(false)
 public final class ClientAnimationGameTests {
     private static final String OWN_BATCH = "clientAnimations";
     private static final int TICKS_FOR_A_CAMEL_TO_SIT = 60;
+    private static final int TICKS_FOR_A_TRIAL_SPAWNER_TO_WAKE = 10;
 
     private ClientAnimationGameTests() {
     }
@@ -66,6 +73,41 @@ public final class ClientAnimationGameTests {
                 reader.discard();
                 level.removeBlock(table, false);
                 helper.assertTrue(open > 0.5F, "the book is drawn closed with a player beside it: open = " + open);
+            })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200, batch = OWN_BATCH)
+    public static void levelPictureSpinsSpawnerMobsAndVaultItemAndOpensPoweredHead(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos spawner = helper.absolutePos(new BlockPos(1, GameTestSupport.FLOOR_LAYER + 1, 4));
+        BlockPos trialSpawner = helper.absolutePos(new BlockPos(3, GameTestSupport.FLOOR_LAYER + 1, 4));
+        BlockPos vault = helper.absolutePos(new BlockPos(5, GameTestSupport.FLOOR_LAYER + 1, 4));
+        BlockPos head = helper.absolutePos(new BlockPos(3, GameTestSupport.FLOOR_LAYER + 1, 6));
+        CameraPose pose = new CameraPose(trialSpawner.getX() + 0.5, trialSpawner.getY() + 3.0, trialSpawner.getZ() - 3.5, 0.0F, 35.0F);
+        AtomicReference<CompletableFuture<Image>> picture = new AtomicReference<>();
+        level.setBlockAndUpdate(spawner, Blocks.SPAWNER.defaultBlockState());
+        level.setBlockAndUpdate(trialSpawner, Blocks.TRIAL_SPAWNER.defaultBlockState());
+        ((TrialSpawnerBlockEntity) level.getBlockEntity(trialSpawner)).setEntityId(EntityType.ZOMBIE, level.random);
+        level.setBlockAndUpdate(vault, Blocks.VAULT.defaultBlockState());
+        level.setBlockAndUpdate(head, Blocks.DRAGON_HEAD.defaultBlockState().setValue(SkullBlock.POWERED, true));
+        ServerPlayer bystander = GameTestSupport.addPlayerWithoutLogin(level, spawner.getX() + 0.5, spawner.getY(), spawner.getZ() - 1.5);
+        bystander.setGameMode(GameType.CREATIVE);
+        helper.startSequence()
+            .thenIdle(TICKS_FOR_A_TRIAL_SPAWNER_TO_WAKE)
+            .thenExecute(() -> picture.set(GameTestSupport.pictureOf(level, pose, 64, 36)))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, picture.get(), "picture of the spawners, vault and head"))
+            .thenExecute(() -> {
+                double spawnerSpin = ((SpawnerBlockEntity) level.getBlockEntity(spawner)).getSpawner().getSpin();
+                double trialSpawnerSpin = ((TrialSpawnerBlockEntity) level.getBlockEntity(trialSpawner)).getTrialSpawner().getData().getSpin();
+                float vaultSpin = ((VaultBlockEntity) level.getBlockEntity(vault)).getClientData().currentSpin();
+                float headAnimation = ((SkullBlockEntity) level.getBlockEntity(head)).getAnimation(0.0F);
+                bystander.discard();
+                for (BlockPos placed : new BlockPos[] {spawner, trialSpawner, vault, head}) level.removeBlock(placed, false);
+                helper.assertTrue(spawnerSpin > 0, "the mob in the spawner does not turn");
+                helper.assertTrue(trialSpawnerSpin > 0, "the mob in the trial spawner does not turn");
+                helper.assertTrue(vaultSpin != 0, "the item in the vault does not turn");
+                helper.assertTrue(headAnimation > 0, "the powered dragon head keeps its mouth still");
             })
             .thenSucceed();
     }

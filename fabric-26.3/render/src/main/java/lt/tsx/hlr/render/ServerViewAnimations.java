@@ -8,9 +8,12 @@ import java.util.Map;
 import lt.tsx.hlr.render.mixin.ArmadilloAnimationsInvoker;
 import lt.tsx.hlr.render.mixin.AxolotlAnimationsInvoker;
 import lt.tsx.hlr.render.mixin.CamelAnimationsInvoker;
+import lt.tsx.hlr.render.mixin.ConduitRotationAccessor;
 import lt.tsx.hlr.render.mixin.CopperGolemAnimationsInvoker;
 import lt.tsx.hlr.render.mixin.CreakingAnimationsInvoker;
 import lt.tsx.hlr.render.mixin.RabbitAnimationsInvoker;
+import lt.tsx.hlr.render.mixin.SpawnerSpinAccessor;
+import lt.tsx.hlr.render.mixin.TrialSpawnerSpinAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
@@ -20,12 +23,20 @@ import net.minecraft.world.entity.animal.frog.Frog;
 import net.minecraft.world.entity.animal.golem.CopperGolem;
 import net.minecraft.world.entity.animal.rabbit.Rabbit;
 import net.minecraft.world.entity.monster.creaking.Creaking;
+import net.minecraft.world.level.BaseSpawner;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.ConduitBlockEntity;
 import net.minecraft.world.level.block.entity.EnchantingTableBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
+import net.minecraft.world.level.block.entity.SkullBlockEntity;
+import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
+import net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity;
+import net.minecraft.world.level.block.entity.trialspawner.TrialSpawner;
+import net.minecraft.world.level.block.entity.trialspawner.TrialSpawnerState;
+import net.minecraft.world.level.block.entity.vault.VaultBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
@@ -64,6 +75,32 @@ final class ServerViewAnimations {
         if (blockEntity instanceof ChestBlockEntity chest) catchUp(chest, level, () -> ChestBlockEntity.lidAnimateTick(level, pos, state, chest));
         else if (blockEntity instanceof EnderChestBlockEntity chest) catchUp(chest, level, () -> EnderChestBlockEntity.lidAnimateTick(level, pos, state, chest));
         else if (blockEntity instanceof EnchantingTableBlockEntity table) catchUp(table, level, () -> EnchantingTableBlockEntity.bookAnimationTick(level, pos, state, table));
+        else if (blockEntity instanceof SkullBlockEntity skull) catchUp(skull, level, () -> SkullBlockEntity.animation(level, pos, state, skull));
+        else if (blockEntity instanceof ConduitBlockEntity conduit) catchUp(conduit, level, () -> turnConduit(conduit));
+        else if (blockEntity instanceof SpawnerBlockEntity spawner) catchUp(spawner, level, () -> spinSpawnerMob(level, pos, spawner.getSpawner()));
+        else if (blockEntity instanceof TrialSpawnerBlockEntity spawner) catchUp(spawner, level, () -> spinTrialSpawnerMob(level, spawner.getTrialSpawner()));
+        else if (blockEntity instanceof VaultBlockEntity vault) catchUp(vault, level, vault.getClientData()::updateDisplayItemSpin);
+    }
+
+    private static void turnConduit(ConduitBlockEntity conduit) {
+        if (!conduit.isActive()) return;
+        ConduitRotationAccessor rotation = (ConduitRotationAccessor) conduit;
+        rotation.hlr$setActiveRotation(rotation.hlr$activeRotation() + 1);
+    }
+
+    private static void spinSpawnerMob(Level level, BlockPos pos, BaseSpawner spawner) {
+        SpawnerSpinAccessor spin = (SpawnerSpinAccessor) spawner;
+        spin.hlr$setPreviousSpin(spawner.getSpin());
+        if (spin.hlr$isNearPlayer(level, pos)) spin.hlr$setSpin((spawner.getSpin() + 1000.0F / (spin.hlr$spawnDelay() + 200.0F)) % 360.0);
+    }
+
+    private static void spinTrialSpawnerMob(Level level, TrialSpawner spawner) {
+        TrialSpawnerState state = spawner.getState();
+        if (!state.hasSpinningMob()) return;
+        TrialSpawnerSpinAccessor spin = (TrialSpawnerSpinAccessor) spawner.getStateData();
+        double delay = Math.max(0L, spin.hlr$nextMobSpawnsAt() - level.getGameTime());
+        spin.hlr$setPreviousSpin(spin.hlr$spin());
+        spin.hlr$setSpin((spin.hlr$spin() + state.spinningMobSpeed() / (delay + 200.0)) % 360.0);
     }
 
     private static void tick(Entity entity) {
