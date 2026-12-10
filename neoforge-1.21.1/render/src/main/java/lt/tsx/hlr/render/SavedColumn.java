@@ -36,29 +36,40 @@ import org.jetbrains.annotations.Nullable;
 
 record SavedColumn(
     LevelChunkSection @Nullable [] sections,
-    Int2ObjectMap<DataLayer> blockLight,
-    Int2ObjectMap<DataLayer> skyLight,
+    @Nullable SectionLight light,
     List<CompoundTag> blockEntities,
     List<CompoundTag> entities
 ) {
-    static final SavedColumn NEVER_GENERATED = new SavedColumn(null, new Int2ObjectOpenHashMap<>(), new Int2ObjectOpenHashMap<>(), List.of(), List.of());
+    static final SavedColumn NEVER_GENERATED = new SavedColumn(null, null, List.of(), List.of());
 
     static SavedColumn parse(ServerLevel level, Optional<CompoundTag> chunk, Optional<CompoundTag> entityChunk) {
         if (chunk.isEmpty() || ChunkSerializer.getChunkTypeFromTag(chunk.get()) != ChunkType.LEVELCHUNK) return NEVER_GENERATED;
-        SavedColumn column = new SavedColumn(
-            new LevelChunkSection[level.getSectionsCount()], new Int2ObjectOpenHashMap<>(), new Int2ObjectOpenHashMap<>(),
-            compounds(chunk.get(), "block_entities"), entitiesIn(entityChunk)
-        );
+        LevelChunkSection[] sections = new LevelChunkSection[level.getSectionsCount()];
+        Int2ObjectMap<DataLayer> blockLight = new Int2ObjectOpenHashMap<>();
+        Int2ObjectMap<DataLayer> skyLight = new Int2ObjectOpenHashMap<>();
         Registry<Biome> biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
         Codec<PalettedContainerRO<Holder<Biome>>> biomeCodec = ChunkSerializer.makeBiomeCodec(biomes);
         for (CompoundTag section : compounds(chunk.get(), "sections")) {
             int y = section.getByte("Y");
-            if (section.contains("BlockLight", Tag.TAG_BYTE_ARRAY)) column.blockLight.put(y, new DataLayer(section.getByteArray("BlockLight")));
-            if (section.contains("SkyLight", Tag.TAG_BYTE_ARRAY)) column.skyLight.put(y, new DataLayer(section.getByteArray("SkyLight")));
+            if (section.contains("BlockLight", Tag.TAG_BYTE_ARRAY)) blockLight.put(y, new DataLayer(section.getByteArray("BlockLight")));
+            if (section.contains("SkyLight", Tag.TAG_BYTE_ARRAY)) skyLight.put(y, new DataLayer(section.getByteArray("SkyLight")));
             int index = level.getSectionIndexFromSectionY(y);
-            if (index >= 0 && index < column.sections.length) column.sections[index] = section(section, biomes, biomeCodec);
+            if (index >= 0 && index < sections.length) sections[index] = section(section, biomes, biomeCodec);
         }
-        return column;
+        // ChunkDeleteLightFix: upgrading a chunk saved before Minecraft 1.20 deletes its light, and the game calculates it
+        // again when it loads the chunk.
+        SectionLight light = chunk.get().getBoolean("isLightOn")
+            ? (layer, section) -> (layer == LightLayer.SKY ? skyLight : blockLight).get(section.y())
+            : null;
+        return new SavedColumn(sections, light, compounds(chunk.get(), "block_entities"), entitiesIn(entityChunk));
+    }
+
+    boolean lacksLight() {
+        return sections != null && light == null;
+    }
+
+    SavedColumn withLight(SectionLight calculated) {
+        return new SavedColumn(sections, calculated, blockEntities, entities);
     }
 
     static List<CompoundTag> entitiesIn(Optional<CompoundTag> entityChunk) {
@@ -73,7 +84,6 @@ record SavedColumn(
             BlockEntity blockEntity = BlockEntity.loadStatic(at, chunk.getBlockState(at), tag, level.registryAccess());
             if (blockEntity != null) chunk.setBlockEntity(blockEntity);
         }
-        SectionLight light = (layer, section) -> (layer == LightLayer.SKY ? skyLight : blockLight).get(section.y());
         return new DetachedColumn(chunk, light, DetachedEntities.create(level, entities));
     }
 

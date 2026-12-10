@@ -139,7 +139,6 @@ curl -H "Authorization: Bearer $(cat hlr-companion-token)" \
 
 - Sodium: on a NeoForge 1.21.1 server with Sodium 0.8.13, 0.6–2.6% of pixels differ from one without it (the server loads Sodium's block models, leaf textures and cloud shader)
 - Sodium 0.8.15 needs NeoForge 21.1.262 or newer; this builds against 21.1.249
-- on 1.21.1, chunks last saved before Minecraft 1.20 are drawn without light until the game has loaded them
 - the first picture after a server starts takes 1.5–2.5 s, later ones about 0.2 s
 - on a server, a skin not seen before is drawn as a default one until it has downloaded. With no network it stays default
 - biome blending past the loaded area uses the first camera's biome
