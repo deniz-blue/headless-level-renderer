@@ -7,11 +7,13 @@ import com.mojang.logging.LogUtils;
 import lt.tsx.hlr.render.UnsafeAllocation;
 import lt.tsx.hlr.render.SurfacelessGlContext;
 import java.io.IOException;
+import java.net.Proxy;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -67,9 +69,9 @@ public final class HeadlessClient implements Executor {
     private HeadlessClient() {
     }
 
-    public static HeadlessClient start(Path gameDirectory, MinecraftSessionService sessionService) {
+    public static HeadlessClient start(Path gameDirectory, MinecraftSessionService sessionService, Proxy proxy) {
         HeadlessClient client = new HeadlessClient();
-        Thread thread = new Thread(() -> client.run(gameDirectory, sessionService), "Headless client render thread");
+        Thread thread = new Thread(() -> client.run(gameDirectory, sessionService, proxy), "Headless client render thread");
         thread.setDaemon(true);
         thread.start();
         return client;
@@ -94,13 +96,13 @@ public final class HeadlessClient implements Executor {
         }));
     }
 
-    private void run(Path gameDirectory, MinecraftSessionService sessionService) {
+    private void run(Path gameDirectory, MinecraftSessionService sessionService, Proxy proxy) {
         try {
             long start = System.nanoTime();
             SurfacelessGlContext.makeCurrentOnThisThread();
             RenderSystem.initRenderThread();
             Tesselator.init();
-            loadRenderingResources(gameDirectory, sessionService);
+            loadRenderingResources(gameDirectory, sessionService, proxy);
             LOGGER.info("Headless client started on {} in {} ms", GL11.glGetString(GL11.GL_RENDERER), (System.nanoTime() - start) / 1_000_000);
             started.complete(null);
         } catch (Throwable e) {
@@ -119,10 +121,24 @@ public final class HeadlessClient implements Executor {
         }
     }
 
-    private void loadRenderingResources(Path gameDirectory, MinecraftSessionService sessionService) throws IOException {
+    private void takeTasksFor(Minecraft minecraft) {
+        minecraft.gameThread = Thread.currentThread();
+        // Minecraft.execute from any other thread ends in this queue's add.
+        minecraft.pendingRunnables = new ConcurrentLinkedQueue<>() {
+            @Override
+            public boolean add(Runnable task) {
+                HeadlessClient.this.execute(task);
+                return true;
+            }
+        };
+    }
+
+    private void loadRenderingResources(Path gameDirectory, MinecraftSessionService sessionService, Proxy proxy) throws IOException {
         ConfigTracker.INSTANCE.loadConfigs(ModConfig.Type.CLIENT, FMLPaths.CONFIGDIR.get());
         Minecraft minecraft = UnsafeAllocation.withoutConstructor(Minecraft.class);
         Minecraft.instance = minecraft;
+        takeTasksFor(minecraft);
+        minecraft.proxy = proxy;
         minecraft.options = new Options(minecraft, gameDirectory.toFile());
         minecraft.commandHistory = new CommandHistory(gameDirectory);
         minecraft.userPropertiesFuture = CompletableFuture.completedFuture(UserApiService.OFFLINE_PROPERTIES);

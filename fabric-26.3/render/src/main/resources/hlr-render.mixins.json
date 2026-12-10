@@ -15,7 +15,8 @@
     "LivingEntityRendererMixin",
     "MinecraftServerMixin",
     "SectionCompilerMixin",
-    "ServerChunkCacheMixin"
+    "ServerChunkCacheMixin",
+    "SkinManagerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

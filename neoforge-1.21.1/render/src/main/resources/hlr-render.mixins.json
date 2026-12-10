@@ -22,7 +22,8 @@
     "LivingEntityRendererMixin",
     "MapInstanceMixin",
     "MapRendererMixin",
-    "ServerChunkCacheMixin"
+    "ServerChunkCacheMixin",
+    "SkinManagerMixin"
   ],
   "client": [
     "DistantHorizonsOverridesMixin",
