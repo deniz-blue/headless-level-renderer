@@ -6,7 +6,7 @@
 
 <p align="center">
   A library mods use to draw a Minecraft level from any camera, on a dedicated server or on a client with no window.
-</p>
+  Minecraft world rendering on dedicated servers or headless clients
 
 <p align="center">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-blue"></a>
