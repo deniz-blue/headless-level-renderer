@@ -57,14 +57,13 @@ public final class ClientAnimationGameTests {
         CameraPose pose = new CameraPose(table.getX() + 0.5, table.getY() + 2.0, table.getZ() - 1.5, 0.0F, 40.0F);
         AtomicReference<CompletableFuture<Image>> picture = new AtomicReference<>();
         level.setBlockAndUpdate(table, Blocks.ENCHANTING_TABLE.defaultBlockState());
-        ServerPlayer reader = helper.makeMockServerPlayerInLevel();
-        reader.teleportTo(table.getX() + 1.5, table.getY(), table.getZ() + 0.5);
+        ServerPlayer reader = GameTestSupport.addPlayerWithoutLogin(level, table.getX() + 1.5, table.getY(), table.getZ() + 0.5);
         helper.startSequence()
             .thenExecute(() -> picture.set(GameTestSupport.pictureOf(level, pose, 64, 36)))
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, picture.get(), "picture of the enchanting table"))
             .thenExecute(() -> {
                 float open = ((EnchantingTableBlockEntity) level.getBlockEntity(table)).open;
-                level.getServer().getPlayerList().remove(reader);
+                reader.discard();
                 level.removeBlock(table, false);
                 helper.assertTrue(open > 0.5F, "the book is drawn closed with a player beside it: open = " + open);
             })

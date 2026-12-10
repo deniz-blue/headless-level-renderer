@@ -33,15 +33,14 @@ public final class ServerPlayerGameTests {
             .thenExecute(() -> empty.set(GameTestSupport.pictureOf(level, pose, 64, 36)))
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, empty.get(), "picture without the player"))
             .thenExecute(() -> {
-                player.set(helper.makeMockServerPlayerInLevel());
-                player.get().teleportTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+                player.set(GameTestSupport.addPlayerWithoutLogin(level, spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5));
                 player.get().setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
             })
             .thenIdle(5)
             .thenExecute(() -> withPlayer.set(GameTestSupport.pictureOf(level, pose, 64, 36)))
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, withPlayer.get(), "picture with the player"))
             .thenExecute(() -> {
-                level.getServer().getPlayerList().remove(player.get());
+                player.get().discard();
                 helper.assertFalse(Arrays.equals(empty.get().join().rgba(), withPlayer.get().join().rgba()), "the player on the server is not drawn");
             })
             .thenSucceed();

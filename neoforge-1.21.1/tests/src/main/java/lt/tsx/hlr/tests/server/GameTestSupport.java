@@ -1,5 +1,7 @@
 package lt.tsx.hlr.tests.server;
 
+import com.mojang.authlib.GameProfile;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import lt.tsx.hlr.api.CameraPose;
 import lt.tsx.hlr.api.Image;
@@ -9,7 +11,9 @@ import lt.tsx.hlr.render.LevelViews;
 import lt.tsx.hlr.render.PictureViews;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayer;
 
 final class GameTestSupport {
     static final String FLOOR_STRUCTURE = "stone_floor";
@@ -21,6 +25,14 @@ final class GameTestSupport {
 
     static Vec3 onFloor(GameTestHelper helper, double x, double z) {
         return helper.absoluteVec(new Vec3(x, STANDING_HEIGHT, z));
+    }
+
+    // Create sends a packet at login, which NeoForge refuses to send to GameTestHelper's mock connection.
+    static ServerPlayer addPlayerWithoutLogin(ServerLevel level, double x, double y, double z) {
+        FakePlayer player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "gt_player"));
+        player.moveTo(x, y, z);
+        level.addNewPlayer(player);
+        return player;
     }
 
     static CompletableFuture<Image> pictureOf(ServerLevel level, CameraPose pose, int width, int height) {
