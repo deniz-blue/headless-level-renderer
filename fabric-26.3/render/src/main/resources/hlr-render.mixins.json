@@ -22,6 +22,14 @@
     "SpawnerSpinAccessor",
     "TrialSpawnerSpinAccessor"
   ],
+  "server": [
+    "AllayAnimationsMixin",
+    "GuardianAnimationsMixin",
+    "IllusionerAnimationsMixin",
+    "PolarBearAnimationsMixin",
+    "ServerLevelAnimationEventsMixin",
+    "WardenAnimationsMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

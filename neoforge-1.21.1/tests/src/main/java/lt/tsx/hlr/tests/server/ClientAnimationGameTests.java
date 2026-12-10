@@ -13,9 +13,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.animal.PolarBear;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
 import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.monster.breeze.Breeze;
+import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SkullBlock;
@@ -31,6 +33,7 @@ public final class ClientAnimationGameTests {
     private static final String OWN_BATCH = "clientAnimations";
     private static final int TICKS_FOR_A_CAMEL_TO_SIT = 60;
     private static final int TICKS_FOR_A_TRIAL_SPAWNER_TO_WAKE = 10;
+    private static final int TICKS_FOR_A_POLAR_BEAR_TO_STAND = 10;
 
     private ClientAnimationGameTests() {
     }
@@ -108,6 +111,28 @@ public final class ClientAnimationGameTests {
                 helper.assertTrue(trialSpawnerSpin > 0, "the mob in the trial spawner does not turn");
                 helper.assertTrue(vaultSpin != 0, "the item in the vault does not turn");
                 helper.assertTrue(headAnimation > 0, "the powered dragon head keeps its mouth still");
+            })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200, batch = OWN_BATCH)
+    public static void serverAnimatesWardenStrikeAndStandingPolarBearWithoutResizingIt(GameTestHelper helper) {
+        Warden warden = helper.spawnWithNoFreeWill(EntityType.WARDEN, new BlockPos(2, GameTestSupport.FLOOR_LAYER + 1, 4));
+        PolarBear bear = helper.spawnWithNoFreeWill(EntityType.POLAR_BEAR, new BlockPos(5, GameTestSupport.FLOOR_LAYER + 1, 4));
+        float heightOnAllFours = bear.getBbHeight();
+        warden.doHurtTarget(bear);
+        boolean striking = warden.attackAnimationState.isStarted();
+        warden.discard();
+        bear.setStanding(true);
+        helper.startSequence()
+            .thenIdle(TICKS_FOR_A_POLAR_BEAR_TO_STAND)
+            .thenExecute(() -> {
+                float standing = bear.getStandingAnimationScale(1.0F);
+                float height = bear.getBbHeight();
+                bear.discard();
+                helper.assertTrue(striking, "the striking warden is drawn idle");
+                helper.assertTrue(standing > 0.9F, "the standing polar bear is drawn on all fours: " + standing);
+                helper.assertTrue(height == heightOnAllFours, "standing changed the polar bear's size on the server: " + height);
             })
             .thenSucceed();
     }

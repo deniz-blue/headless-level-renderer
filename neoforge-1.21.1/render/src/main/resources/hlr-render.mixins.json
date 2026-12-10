@@ -19,16 +19,22 @@
     "VaultClientDataInvoker"
   ],
   "server": [
+    "AllayAnimationsMixin",
     "BreezeAnimationsMixin",
     "GameRendererMixin",
+    "GuardianAnimationsMixin",
+    "IllusionerAnimationsMixin",
     "LevelDetachedLightMixin",
     "LevelParticleRecordingMixin",
     "LivingEntityRendererMixin",
     "MapInstanceMixin",
     "MapRendererMixin",
+    "PolarBearAnimationsMixin",
     "ServerChunkCacheMixin",
+    "ServerLevelAnimationEventsMixin",
     "SkinManagerMixin",
-    "StructureBlockRendererMixin"
+    "StructureBlockRendererMixin",
+    "WardenAnimationsMixin"
   ],
   "client": [
     "DistantHorizonsOverridesMixin",
