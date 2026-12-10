@@ -45,6 +45,15 @@ Drawing needs Linux with Mesa EGL.
 - the picture is the joined server's level as the client has it, so a camera sees only the chunks the client has received
 - the sounds are off and the loop runs faster while a camera streams
 
+## Sodium
+
+Level views are drawn by the library's own renderer with or without Sodium. Tested with Sodium 0.8.13 on NeoForge 1.21.1 and with 0.9.2 and 0.9.4 on Fabric 26.3.
+
+- Fabric 26.3 server: Sodium is a client-only mod there, and pictures are byte-equal
+- NeoForge 1.21.1 server: the Sodium jar replaces some of the game's block models, leaf textures and the cloud shader, and the server loads them. 0.6–2.6% of pixels differ, on leaves and stair roofs
+- NeoForge 1.21.1 client: Sodium also builds texture mipmaps differently, so 21–55% of pixels differ, most of them very slightly. With mipmaps off it is 2–6%
+- Sodium only animates textures that are on screen. The library marks the block textures as in use while a view is open, so water and other animated textures keep moving in views
+
 ## Fabric 26.3
 
 - mods' assets are drawn

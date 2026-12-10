@@ -28,7 +28,8 @@
     "IrisDistantHorizonsHandlersMixin",
     "IrisShaderPackMixin",
     "IrisWorldRenderingSettingsMixin",
-    "LevelRendererMixin"
+    "LevelRendererMixin",
+    "TextureAtlasAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

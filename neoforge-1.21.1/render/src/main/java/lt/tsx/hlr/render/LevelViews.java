@@ -64,6 +64,7 @@ public final class LevelViews {
     }
 
     private static void tickClientViews() {
+        if (!OPEN.isEmpty()) SodiumTextureAnimation.markBlockSpritesActive();
         Level current = Minecraft.getInstance().level;
         for (MinecraftLevelView view : OPEN) {
             if (!(view.level() instanceof ClientLevel)) continue;
