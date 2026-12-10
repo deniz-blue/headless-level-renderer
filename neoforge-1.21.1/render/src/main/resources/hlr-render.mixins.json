@@ -23,7 +23,8 @@
     "MapInstanceMixin",
     "MapRendererMixin",
     "ServerChunkCacheMixin",
-    "SkinManagerMixin"
+    "SkinManagerMixin",
+    "StructureBlockRendererMixin"
   ],
   "client": [
     "DistantHorizonsOverridesMixin",
