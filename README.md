@@ -16,8 +16,7 @@
   <img alt="Linux with Mesa EGL" src="https://img.shields.io/badge/Linux-Mesa%20EGL-lightgrey">
 </p>
 
-> [!WARNING]
-> **AI slop.** Nearly all of the code and docs here were written by AI agents (Claude), directed by Deniz. Expect rough edges.
+> **AI Slop Notice:** This project, while designed by a human, was mostly implemented using AI agents. The code is most likely cursed. Use at your own risk!
 
 ## Gallery
 
