@@ -1,7 +1,11 @@
 package lt.tsx.hlr.companion;
 
 import java.util.concurrent.atomic.AtomicReference;
+import lt.tsx.hlr.api.ViewableLevels;
 import lt.tsx.hlr.companion.http.CompanionEndpoint;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
@@ -13,9 +17,14 @@ public final class CompanionServer {
     public CompanionServer() {
         AtomicReference<CompanionEndpoint> endpoint = new AtomicReference<>();
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> {
-            CompanionEndpoint.startFromConfig(event.getServer().getServerDirectory().toAbsolutePath(), new ServerViewableLevels(event.getServer())).ifPresent(started -> {
+            MinecraftServer server = event.getServer();
+            ViewableLevels levels = new ServerViewableLevels(server);
+            CompanionEndpoint.startFromConfig(server.getServerDirectory().toAbsolutePath(), levels).ifPresent(started -> {
                 started.stopWhenProcessExits();
                 endpoint.set(started);
+                BlockPos spawn = server.overworld().getSharedSpawnPos();
+                levels.find(Level.OVERWORLD.location().toString())
+                    .ifPresent(overworld -> started.takeWarmUpPicture(overworld, spawn.getX(), spawn.getY(), spawn.getZ()));
             });
         });
         NeoForge.EVENT_BUS.addListener(ServerStoppingEvent.class, event -> {

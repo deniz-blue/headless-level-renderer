@@ -6,9 +6,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
 
-public record CompanionSettings(boolean socketEnabled, boolean portEnabled, int portNumber) {
+public record CompanionSettings(boolean socketEnabled, boolean portEnabled, int portNumber, boolean warmUpEnabled) {
     public static final String FILE_NAME = "hlr-companion.properties";
-    public static final CompanionSettings DEFAULT = new CompanionSettings(true, false, 0);
+    public static final CompanionSettings DEFAULT = new CompanionSettings(true, false, 0, true);
     private static final String DEFAULT_FILE = """
         # The socket file hlr-companion.sock in the game folder. Owner-only where the system has permissions.
         socket.enabled=true
@@ -17,6 +17,9 @@ public record CompanionSettings(boolean socketEnabled, boolean portEnabled, int 
         port.enabled=false
         # 0 picks a free port at each start.
         port.number=0
+        # A dedicated server draws one picture of its spawn when it starts, so the first one asked for is quicker.
+        # Off, the renderer takes no memory until a picture is asked for.
+        warmUp.enabled=true
         """;
 
     public CompanionSettings {
@@ -36,7 +39,8 @@ public record CompanionSettings(boolean socketEnabled, boolean portEnabled, int 
         return new CompanionSettings(
             flag(file, properties, "socket.enabled", DEFAULT.socketEnabled()),
             flag(file, properties, "port.enabled", DEFAULT.portEnabled()),
-            number(file, properties, "port.number", DEFAULT.portNumber())
+            number(file, properties, "port.number", DEFAULT.portNumber()),
+            flag(file, properties, "warmUp.enabled", DEFAULT.warmUpEnabled())
         );
     }
 

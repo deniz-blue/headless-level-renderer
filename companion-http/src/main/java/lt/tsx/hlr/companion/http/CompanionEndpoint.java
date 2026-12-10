@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import lt.tsx.hlr.api.ViewableLevel;
 import lt.tsx.hlr.api.ViewableLevels;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,13 +27,15 @@ public final class CompanionEndpoint {
     private static final Logger LOGGER = LoggerFactory.getLogger(CompanionEndpoint.class);
 
     private final CompanionRoutes routes;
+    private final boolean warmUpEnabled;
     private final List<HttpListener> listeners = new ArrayList<>();
     private final List<Path> files = new ArrayList<>();
     private Optional<Path> socketFile = Optional.empty();
     private OptionalInt port = OptionalInt.empty();
 
-    private CompanionEndpoint(ViewableLevels levels) {
+    private CompanionEndpoint(ViewableLevels levels, boolean warmUpEnabled) {
         this.routes = new CompanionRoutes(levels);
+        this.warmUpEnabled = warmUpEnabled;
     }
 
     public static Optional<CompanionEndpoint> startFromConfig(Path gameFolder, ViewableLevels levels) {
@@ -46,7 +49,7 @@ public final class CompanionEndpoint {
     }
 
     public static CompanionEndpoint start(Path gameFolder, CompanionSettings settings, ViewableLevels levels) throws IOException {
-        CompanionEndpoint endpoint = new CompanionEndpoint(levels);
+        CompanionEndpoint endpoint = new CompanionEndpoint(levels, settings.warmUpEnabled());
         try {
             if (settings.socketEnabled()) endpoint.listenOnSocketFile(gameFolder.resolve(SOCKET_FILE));
             if (settings.portEnabled()) endpoint.listenOnPort(gameFolder, settings.portNumber());
@@ -65,6 +68,15 @@ public final class CompanionEndpoint {
 
     public OptionalInt port() {
         return port;
+    }
+
+    public void takeWarmUpPicture(ViewableLevel level, int spawnX, int spawnY, int spawnZ) {
+        if (!warmUpEnabled) return;
+        long start = System.nanoTime();
+        LevelPicture.take(level, PictureRequest.overlooking(spawnX, spawnY, spawnZ)).whenComplete((picture, failure) -> {
+            if (failure != null) LOGGER.warn("The warm-up picture failed", failure);
+            else LOGGER.info("The renderer warmed up in {} ms", (System.nanoTime() - start) / 1_000_000);
+        });
     }
 
     public void stopWhenProcessExits() {

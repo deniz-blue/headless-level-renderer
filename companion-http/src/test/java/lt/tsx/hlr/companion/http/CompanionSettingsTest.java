@@ -22,8 +22,8 @@ class CompanionSettingsTest {
     @Test
     void valuesAreRead() throws Exception {
         Path file = folder.resolve("settings.properties");
-        Files.writeString(file, "socket.enabled=false\nport.enabled=true\nport.number=25613\n");
-        assertEquals(new CompanionSettings(false, true, 25613), CompanionSettings.readOrCreate(file));
+        Files.writeString(file, "socket.enabled=false\nport.enabled=true\nport.number=25613\nwarmUp.enabled=false\n");
+        assertEquals(new CompanionSettings(false, true, 25613, false), CompanionSettings.readOrCreate(file));
     }
 
     @Test

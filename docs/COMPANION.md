@@ -41,8 +41,10 @@ curl -H "Authorization: Bearer $(cat hlr-companion-token)" "http://127.0.0.1:$(c
 | `socket.enabled` | `true` | serve `hlr-companion.sock` |
 | `port.enabled` | `false` | serve a port on `127.0.0.1` |
 | `port.number` | `0` | 0 picks a free port at each start |
+| `warmUp.enabled` | `true` | a dedicated server draws one picture of its spawn as it starts |
 
 - a server starts the endpoint when it has started, a client when the game has loaded
+- the warm-up picture takes the first picture after a start from about 6 s to 1.5 s on NeoForge 1.21.1 and from 11 s to 2.3 s on Fabric 26.3. Switched off, the renderer takes no memory until a picture is asked for
 - errors are `{"error": "..."}`
 
 | status | |

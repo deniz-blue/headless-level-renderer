@@ -24,7 +24,7 @@ class CompanionPortTest {
 
     @BeforeEach
     void start() throws IOException {
-        endpoint = CompanionEndpoint.start(folder, new CompanionSettings(false, true, 0), fake.levels);
+        endpoint = CompanionEndpoint.start(folder, new CompanionSettings(false, true, 0, false), fake.levels);
         address = new InetSocketAddress(InetAddress.getLoopbackAddress(), endpoint.port().orElseThrow());
         token = Files.readString(folder.resolve(CompanionEndpoint.TOKEN_FILE)).strip();
     }
@@ -41,7 +41,7 @@ class CompanionPortTest {
         assertTrue(Files.notExists(folder.resolve(CompanionEndpoint.SOCKET_FILE)));
         endpoint.stop();
         assertTrue(Files.notExists(folder.resolve(CompanionEndpoint.PORT_FILE)));
-        endpoint = CompanionEndpoint.start(folder, new CompanionSettings(false, true, 0), fake.levels);
+        endpoint = CompanionEndpoint.start(folder, new CompanionSettings(false, true, 0, false), fake.levels);
     }
 
     @Test
@@ -64,7 +64,7 @@ class CompanionPortTest {
     @Test
     void bothTransportsServeTheSameLevels() throws Exception {
         endpoint.stop();
-        endpoint = CompanionEndpoint.start(folder, new CompanionSettings(true, true, 0), fake.levels);
+        endpoint = CompanionEndpoint.start(folder, new CompanionSettings(true, true, 0, false), fake.levels);
         RawHttp overSocket = RawHttp.send(java.net.UnixDomainSocketAddress.of(folder.resolve(CompanionEndpoint.SOCKET_FILE)), RawHttp.get("/"));
         RawHttp overPort = RawHttp.send(
             new InetSocketAddress(InetAddress.getLoopbackAddress(), endpoint.port().orElseThrow()), RawHttp.get("/", "Authorization: Bearer " + token)

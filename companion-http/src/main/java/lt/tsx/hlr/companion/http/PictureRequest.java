@@ -15,6 +15,12 @@ record PictureRequest(Optional<CameraPose> pose, int width, int height, LevelVie
     private static final List<String> NUMBER_PARAMETERS = List.of("x", "y", "z", "yaw", "pitch", "width", "height", "brightness", "fieldOfView", "distanceInChunks");
     private static final String SMOOTH_LIGHTING = "smoothLighting";
 
+    static PictureRequest overlooking(int x, int y, int z) {
+        LevelViewOptions defaults = LevelViewOptions.DEFAULT;
+        LevelViewOptions nearby = new LevelViewOptions(defaults.brightness(), defaults.fieldOfView(), 4, defaults.smoothLighting());
+        return new PictureRequest(Optional.of(new CameraPose(x + 0.5, y + 16, z + 0.5, 0, 35)), 854, 480, nearby);
+    }
+
     static PictureRequest fromQuery(Map<String, String> query) {
         Map<String, BigDecimal> numbers = new HashMap<>();
         for (String name : NUMBER_PARAMETERS) if (query.containsKey(name)) numbers.put(name, number(name, query.get(name)));
