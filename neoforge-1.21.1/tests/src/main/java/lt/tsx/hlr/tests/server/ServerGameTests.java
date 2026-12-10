@@ -18,6 +18,7 @@ public final class ServerGameTests {
         event.register(KeptViewGameTests.class);
         event.register(SharedViewGameTests.class);
         event.register(UnloadedChunkGameTests.class);
+        event.register(ClientAnimationGameTests.class);
         if (ModList.get().isLoaded("create")) event.register(CreateGameTests.class);
     }
 }

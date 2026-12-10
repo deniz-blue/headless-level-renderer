@@ -171,6 +171,7 @@ public final class MinecraftLevelView implements LevelView {
         LongSet awaitedColumns = copyNewColumns(neededColumns, tickStart);
         markCompleteColumnsForMeshing(viewpoints);
         meshesBySmoothLighting.forEach((smooth, meshes) -> meshes.queueNearest(viewpoints.stream().filter(viewpoint -> viewpoint.smoothLighting() == smooth).toList()));
+        if (!level.isClientSide()) ServerViewAnimations.tick(columns, viewpoints);
         cameras.forEach(camera -> camera.tick(awaitedColumns));
     }
 

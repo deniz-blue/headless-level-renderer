@@ -5,6 +5,8 @@
   "plugin": "lt.tsx.hlr.render.server.ClientClassesOnServer",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "ArmadilloAnimationsInvoker",
+    "CamelAnimationsInvoker",
     "CatnipEntityLightMixin",
     "LevelRendererStarsInvoker",
     "LineStateShardMixin",
@@ -13,6 +15,7 @@
     "ShaderInstanceMixin"
   ],
   "server": [
+    "BreezeAnimationsMixin",
     "GameRendererMixin",
     "LevelDetachedLightMixin",
     "LevelParticleRecordingMixin",
