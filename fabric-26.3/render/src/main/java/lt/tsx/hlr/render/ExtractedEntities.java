@@ -16,6 +16,7 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.ChunkPos;
@@ -57,7 +58,8 @@ record ExtractedEntities(List<EntityRenderState> entities, List<BlockEntityRende
             (centre.x() + distance + 1) * 16, columns.level().getMaxY() + 1, (centre.z() + distance + 1) * 16
         );
         List<EntityRenderState> states = new ArrayList<>();
-        for (Entity entity : columns.entities(area)) {
+        for (Entity found : columns.entities(area)) {
+            Entity entity = found instanceof ServerPlayer player ? ServerViewPlayer.copyOf(player) : found;
             if (FAILED_ENTITY_TYPES.contains(entity.getType()) || entity.getBoundingBox().contains(eye)) continue;
             try {
                 if (renderers.getRenderer(entity) == null) continue;

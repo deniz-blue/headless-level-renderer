@@ -69,7 +69,6 @@
 | Java | 21 | 25 |
 | Stock dedicated server | yes | yes |
 | Windowless client | yes | - |
-| Players on a server | yes | - |
 | Particles | yes | - |
 | Create | yes | - |
 | Distant Horizons | yes | - |
@@ -143,7 +142,6 @@ curl -H "Authorization: Bearer $(cat hlr-companion-token)" \
 - on 1.21.1, chunks last saved before Minecraft 1.20 are drawn without light until the game has loaded them
 - the first picture after a server starts takes 1.5–2.5 s, later ones about 0.2 s
 - on server views, attack animations, the mob inside a spawner, conduits and powered mob heads don't move
-- players on a server are not drawn in server views
 - player heads with real skins are untested with no network
 - biome blending past the loaded area uses the first camera's biome
 

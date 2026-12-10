@@ -59,6 +59,5 @@ Level views are drawn by the library's own renderer with or without Sodium. Test
 - mods' assets are drawn
 - not drawn
   - particles
-  - players, on a server
   - display entities
   - structure and test block outlines

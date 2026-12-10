@@ -28,6 +28,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -113,7 +114,8 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
             (centre.x - distance) * 16, level.getMinBuildHeight(), (centre.z - distance) * 16,
             (centre.x + distance + 1) * 16, level.getMaxBuildHeight(), (centre.z + distance + 1) * 16
         );
-        for (Entity entity : viewColumns.entities(area)) {
+        for (Entity found : viewColumns.entities(area)) {
+            Entity entity = found instanceof ServerPlayer player ? ServerViewPlayer.copyOf(player) : found;
             if (FAILED_ENTITY_TYPES.contains(entity.getType()) || entityRenderers.getRenderer(entity) == null) continue;
             if (entity.getBoundingBox().contains(eye)) continue;
             try {
