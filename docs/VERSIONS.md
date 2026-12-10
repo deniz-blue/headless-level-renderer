@@ -57,10 +57,8 @@ Level views are drawn by the library's own renderer with or without Sodium. Test
 ## Fabric 26.3
 
 - mods' assets are drawn
-- unlike 1.21.1
-  - the sun, moon and stars are drawn
-  - no particles
 - not drawn
+  - particles
   - players, on a server
   - display entities
   - structure and test block outlines

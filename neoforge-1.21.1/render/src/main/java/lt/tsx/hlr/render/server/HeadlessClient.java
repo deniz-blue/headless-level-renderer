@@ -4,9 +4,9 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.authlib.minecraft.MinecraftSessionService;
 import com.mojang.logging.LogUtils;
+import lt.tsx.hlr.render.UnsafeAllocation;
 import lt.tsx.hlr.render.SurfacelessGlContext;
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -58,7 +58,6 @@ import net.neoforged.neoforge.client.NamedRenderTypeManager;
 import net.neoforged.neoforge.client.extensions.common.ClientExtensionsManager;
 import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
-import sun.misc.Unsafe;
 
 public final class HeadlessClient implements Executor {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -122,7 +121,7 @@ public final class HeadlessClient implements Executor {
 
     private void loadRenderingResources(Path gameDirectory, MinecraftSessionService sessionService) throws IOException {
         ConfigTracker.INSTANCE.loadConfigs(ModConfig.Type.CLIENT, FMLPaths.CONFIGDIR.get());
-        Minecraft minecraft = allocateWithoutConstructor(Minecraft.class);
+        Minecraft minecraft = UnsafeAllocation.withoutConstructor(Minecraft.class);
         Minecraft.instance = minecraft;
         minecraft.options = new Options(minecraft, gameDirectory.toFile());
         minecraft.commandHistory = new CommandHistory(gameDirectory);
@@ -188,16 +187,6 @@ public final class HeadlessClient implements Executor {
             return tasks.poll(10, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static <T> T allocateWithoutConstructor(Class<T> type) {
-        try {
-            Field field = Unsafe.class.getDeclaredField("theUnsafe");
-            field.setAccessible(true);
-            return type.cast(((Unsafe) field.get(null)).allocateInstance(type));
-        } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
     }

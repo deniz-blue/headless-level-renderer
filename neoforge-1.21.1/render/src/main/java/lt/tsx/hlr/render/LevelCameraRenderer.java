@@ -55,6 +55,7 @@ public final class LevelCameraRenderer implements AutoCloseable {
     private static @Nullable TextureTarget drawingInto;
     private static final String SHADE_BY_WORLD_DIRECTION = "SableEnableNormalLighting";
     private static final float SKY_DISC_HEIGHT = 16.0F;
+    private static final float DARK_DISC_HEIGHT = -4.0F;
     private static final float SKY_DISC_RADIUS = 512.0F;
     private static final ResourceLocation END_SKY = ResourceLocation.withDefaultNamespace("textures/environment/end_sky.png");
     private static final int END_SKY_TINT = 0xFF282828;
@@ -66,6 +67,7 @@ public final class LevelCameraRenderer implements AutoCloseable {
     private final TextureTarget target;
     private final LevelViewOptions options;
     private final ByteBufferBuilder skyVertices = new ByteBufferBuilder(1024);
+    private final SunMoonAndStars sunMoonAndStars = new SunMoonAndStars();
     private final FrameReadback readback = new FrameReadback();
     private Map<RenderType, VertexBuffer> entityBuffers = new LinkedHashMap<>();
     private Vec3 entitiesTessellatedFrom = Vec3.ZERO;
@@ -216,6 +218,7 @@ public final class LevelCameraRenderer implements AutoCloseable {
         entityBuffers.values().forEach(VertexBuffer::close);
         entityBuffers.clear();
         skyVertices.close();
+        sunMoonAndStars.close();
         target.destroyBuffers();
     }
 
@@ -258,8 +261,13 @@ public final class LevelCameraRenderer implements AutoCloseable {
         RenderSystem.applyModelViewMatrix();
         RenderSystem.depthMask(false);
         try {
-            if (sky.type() == DimensionSpecialEffects.SkyType.END) drawEndSky();
-            else drawSkyDisc(sky.skyColour());
+            if (sky.type() == DimensionSpecialEffects.SkyType.END) {
+                drawEndSky();
+            } else {
+                drawSkyDisc(sky.skyColour(), SKY_DISC_HEIGHT);
+                sunMoonAndStars.draw(sky, modelView, skyVertices);
+                if (sky.belowHorizon()) drawSkyDisc(Vec3.ZERO, DARK_DISC_HEIGHT);
+            }
         } finally {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             RenderSystem.depthMask(true);
@@ -269,17 +277,17 @@ public final class LevelCameraRenderer implements AutoCloseable {
         }
     }
 
-    private void drawSkyDisc(Vec3 colour) {
+    private void drawSkyDisc(Vec3 colour, float height) {
         RenderSystem.setShaderFogStart(0.0F);
         RenderSystem.setShaderFogEnd(options.distanceInBlocks());
         RenderSystem.setShaderFogShape(FogShape.CYLINDER);
         RenderSystem.setShader(GameRenderer::getPositionShader);
         RenderSystem.setShaderColor((float) colour.x, (float) colour.y, (float) colour.z, 1.0F);
         BufferBuilder disc = new BufferBuilder(skyVertices, VertexFormat.Mode.TRIANGLE_FAN, DefaultVertexFormat.POSITION);
-        disc.addVertex(0.0F, SKY_DISC_HEIGHT, 0.0F);
+        disc.addVertex(0.0F, height, 0.0F);
         for (int degrees = -180; degrees <= 180; degrees += 45) {
             float radians = degrees * Mth.DEG_TO_RAD;
-            disc.addVertex(SKY_DISC_RADIUS * Mth.cos(radians), SKY_DISC_HEIGHT, SKY_DISC_RADIUS * Mth.sin(radians));
+            disc.addVertex(Math.signum(height) * SKY_DISC_RADIUS * Mth.cos(radians), height, SKY_DISC_RADIUS * Mth.sin(radians));
         }
         BufferUploader.drawWithShader(disc.buildOrThrow());
     }

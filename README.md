@@ -44,7 +44,7 @@
   </tr>
   <tr>
     <td align="center">Night, NeoForge 1.21.1</td>
-    <td align="center">Night, Fabric 26.3: stars, same camera</td>
+    <td align="center">Night, Fabric 26.3, same camera</td>
   </tr>
 </table>
 
@@ -71,7 +71,6 @@
 | Windowless client | yes | - |
 | Players on a server | yes | - |
 | Particles | yes | - |
-| Sun, moon and stars | - | yes |
 | Create | yes | - |
 | Distant Horizons | yes | - |
 
@@ -141,7 +140,6 @@ curl -H "Authorization: Bearer $(cat hlr-companion-token)" \
 
 - Sodium: on a NeoForge 1.21.1 server with Sodium 0.8.13, 0.6–2.6% of pixels differ from one without it (the server loads Sodium's block models, leaf textures and cloud shader)
 - Sodium 0.8.15 needs NeoForge 21.1.262 or newer; this builds against 21.1.249
-- at night 1.21.1 has no stars
 - on 1.21.1, chunks last saved before Minecraft 1.20 are drawn without light until the game has loaded them
 - the shader light direction is global, so views of two dimensions drawn at the same time may race
 - the first picture takes about 7 s (class loading and JIT)

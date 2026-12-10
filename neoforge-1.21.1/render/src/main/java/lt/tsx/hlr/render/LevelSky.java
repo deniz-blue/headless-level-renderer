@@ -1,15 +1,21 @@
 package lt.tsx.hlr.render;
 
 import lt.tsx.hlr.api.CameraPose;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.CubicSampler;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 // ClientLevel.getSkyColor and FogRenderer.setupColor for a camera in air, without lightning flashes, mob effects or void darkening.
-public record LevelSky(DimensionSpecialEffects.SkyType type, Vec3 skyColour, Vec3 fogColour, boolean thickFog) {
+public record LevelSky(
+    DimensionSpecialEffects.SkyType type, Vec3 skyColour, Vec3 fogColour, boolean thickFog, float timeOfDay, float rainLevel, int moonPhase,
+    float starBrightness, float @Nullable [] sunriseColour, boolean belowHorizon
+) {
     public static LevelSky of(Level level, CameraPose camera, int distanceInChunks) {
         DimensionSpecialEffects effects = DimensionSpecialEffects.forType(level.dimensionType());
         BiomeManager biomes = level.getBiomeManager();
@@ -32,7 +38,23 @@ public record LevelSky(DimensionSpecialEffects.SkyType type, Vec3 skyColour, Vec
         float rain = level.getRainLevel(1.0F);
         fog = fog.multiply(1.0F - rain * 0.5F, 1.0F - rain * 0.5F, 1.0F - rain * 0.4F);
         fog = fog.scale(1.0F - level.getThunderLevel(1.0F) * 0.5F);
-        return new LevelSky(effects.skyType(), sky, fog, effects.isFoggyAt(Mth.floor(camera.x()), Mth.floor(camera.z())));
+        float[] sunrise = effects.getSunriseColor(timeOfDay, 1.0F);
+        return new LevelSky(
+            effects.skyType(), sky, fog, effects.isFoggyAt(Mth.floor(camera.x()), Mth.floor(camera.z())), timeOfDay, rain, level.getMoonPhase(),
+            starBrightness(timeOfDay), sunrise == null ? null : sunrise.clone(), camera.y() < horizonHeight(level)
+        );
+    }
+
+    // ClientLevel.getStarBrightness
+    private static float starBrightness(float timeOfDay) {
+        float darkness = Mth.clamp(1.0F - (Mth.cos(timeOfDay * Mth.TWO_PI) * 2.0F + 0.25F), 0.0F, 1.0F);
+        return darkness * darkness * 0.5F;
+    }
+
+    // ClientLevel.ClientLevelData.getHorizonHeight
+    private static double horizonHeight(Level level) {
+        if (level instanceof ServerLevel server) return server.isFlat() ? server.getMinBuildHeight() : 63.0;
+        return ((ClientLevel) level).getLevelData().getHorizonHeight(level);
     }
 
     private static Vec3 towardsGrey(Vec3 colour, float amount, float greyScale) {
