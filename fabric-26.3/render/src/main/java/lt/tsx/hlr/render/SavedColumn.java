@@ -20,25 +20,30 @@ import net.minecraft.world.level.chunk.storage.SerializableChunkData;
 import net.minecraft.world.ticks.LevelChunkTicks;
 import org.jspecify.annotations.Nullable;
 
-record SavedColumn(@Nullable SerializableChunkData chunk, List<CompoundTag> entities) {
-    static final SavedColumn NEVER_GENERATED = new SavedColumn(null, List.of());
+record SavedColumn(@Nullable SerializableChunkData chunk, List<CompoundTag> entities, @Nullable SectionLight calculatedLight) {
+    static final SavedColumn NEVER_GENERATED = new SavedColumn(null, List.of(), null);
 
     static SavedColumn parse(ServerLevel level, Optional<CompoundTag> chunk, Optional<CompoundTag> entityChunk) {
         if (chunk.isEmpty()) return NEVER_GENERATED;
         SerializableChunkData data = SerializableChunkData.parse(level, level.palettedContainerFactory(), chunk.get());
         if (data == null || data.chunkStatus().getChunkType() != ChunkType.LEVELCHUNK) return NEVER_GENERATED;
         ListTag entities = entityChunk.flatMap(tag -> tag.getList("Entities")).orElseGet(ListTag::new);
-        return new SavedColumn(data, entities.compoundStream().toList());
+        return new SavedColumn(data, entities.compoundStream().toList(), null);
     }
 
-    DetachedColumn detach(ServerLevel level, ChunkPos pos) {
-        if (chunk == null) return DetachedColumn.NEVER_GENERATED;
+    // ChunkDeleteLightFix: upgrading a chunk saved before Minecraft 1.21.9 deletes its light, and the game calculates it
+    // again when it loads the chunk.
+    boolean lacksLight() {
+        return chunk != null && !chunk.lightCorrect();
+    }
+
+    SavedColumn withLight(SectionLight light) {
+        return new SavedColumn(chunk, entities, light);
+    }
+
+    LevelChunkSection[] sections(ServerLevel level) {
         LevelChunkSection[] sections = new LevelChunkSection[level.getSectionsCount()];
-        Int2ObjectMap<DataLayer> blockLight = new Int2ObjectOpenHashMap<>();
-        Int2ObjectMap<DataLayer> skyLight = new Int2ObjectOpenHashMap<>();
         for (SerializableChunkData.SectionData section : chunk.sectionData()) {
-            if (section.blockLight() != null) blockLight.put(section.y(), section.blockLight());
-            if (section.skyLight() != null) skyLight.put(section.y(), section.skyLight());
             int index = level.getSectionIndexFromSectionY(section.y());
             if (index >= 0 && index < sections.length) sections[index] = section.chunkSection();
         }
@@ -49,13 +54,28 @@ record SavedColumn(@Nullable SerializableChunkData chunk, List<CompoundTag> enti
                 );
             }
         }
-        LevelChunk detached = new LevelChunk(level, pos, UpgradeData.EMPTY, new LevelChunkTicks<>(), new LevelChunkTicks<>(), 0L, sections, null, null);
+        return sections;
+    }
+
+    DetachedColumn detach(ServerLevel level, ChunkPos pos) {
+        if (chunk == null) return DetachedColumn.NEVER_GENERATED;
+        LevelChunk detached = new LevelChunk(level, pos, UpgradeData.EMPTY, new LevelChunkTicks<>(), new LevelChunkTicks<>(), 0L, sections(level), null, null);
         for (CompoundTag tag : chunk.blockEntities()) {
             BlockPos at = BlockEntity.getPosFromTag(pos, tag);
             BlockEntity blockEntity = BlockEntity.loadStatic(at, detached.getBlockState(at), tag, level.registryAccess());
             if (blockEntity != null) detached.setBlockEntity(blockEntity);
         }
-        SectionLight light = (layer, section) -> (layer == LightLayer.SKY ? skyLight : blockLight).get(section.y());
+        SectionLight light = calculatedLight != null ? calculatedLight : savedLight();
         return new DetachedColumn(detached, light, SavedEntities.create(level, entities));
+    }
+
+    private SectionLight savedLight() {
+        Int2ObjectMap<DataLayer> blockLight = new Int2ObjectOpenHashMap<>();
+        Int2ObjectMap<DataLayer> skyLight = new Int2ObjectOpenHashMap<>();
+        for (SerializableChunkData.SectionData section : chunk.sectionData()) {
+            if (section.blockLight() != null) blockLight.put(section.y(), section.blockLight());
+            if (section.skyLight() != null) skyLight.put(section.y(), section.skyLight());
+        }
+        return (layer, section) -> (layer == LightLayer.SKY ? skyLight : blockLight).get(section.y());
     }
 }

@@ -2,8 +2,12 @@ package lt.tsx.hlr.render;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Util;
@@ -26,6 +30,21 @@ final class SavedColumnFiles {
     }
 
     CompletableFuture<SavedColumn> read(ChunkPos column) {
+        return readAsSaved(column).thenCompose(saved -> saved.lacksLight() ? withCalculatedLight(column, saved) : CompletableFuture.completedFuture(saved));
+    }
+
+    private CompletableFuture<SavedColumn> withCalculatedLight(ChunkPos column, SavedColumn saved) {
+        Map<ChunkPos, CompletableFuture<SavedColumn>> reads = ChunkPos.rangeClosed(column, 1).collect(Collectors.toMap(
+            Function.identity(), around -> around.equals(column) ? CompletableFuture.completedFuture(saved) : readAsSaved(around)
+        ));
+        return CompletableFuture.allOf(reads.values().toArray(CompletableFuture[]::new)).thenApplyAsync(done -> {
+            Map<ChunkPos, SavedColumn> columns = new HashMap<>();
+            reads.forEach((around, read) -> columns.put(around, read.join()));
+            return saved.withLight(SavedColumnLight.calculate(level, column, columns));
+        }, Util.backgroundExecutor());
+    }
+
+    private CompletableFuture<SavedColumn> readAsSaved(ChunkPos column) {
         // RegionFileStorage creates the region file it is asked to read from.
         String region = "r." + column.getRegionX() + "." + column.getRegionZ() + ".mca";
         if (!Files.exists(chunkRegions.resolve(region))) return CompletableFuture.completedFuture(SavedColumn.NEVER_GENERATED);
