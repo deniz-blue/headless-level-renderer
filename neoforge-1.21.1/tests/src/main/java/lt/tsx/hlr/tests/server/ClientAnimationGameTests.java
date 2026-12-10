@@ -9,8 +9,11 @@ import lt.tsx.hlr.render.HeadlessLevelRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.animal.PolarBear;
@@ -133,6 +136,32 @@ public final class ClientAnimationGameTests {
                 helper.assertTrue(striking, "the striking warden is drawn idle");
                 helper.assertTrue(standing > 0.9F, "the standing polar bear is drawn on all fours: " + standing);
                 helper.assertTrue(height == heightOnAllFours, "standing changed the polar bear's size on the server: " + height);
+            })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200, batch = OWN_BATCH)
+    public static void levelPictureShowsBlockDisplay(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = helper.absolutePos(new BlockPos(3, GameTestSupport.FLOOR_LAYER + 1, 4));
+        CameraPose pose = new CameraPose(at.getX() + 0.5, at.getY() + 1.8, at.getZ() - 1.2, 0.0F, 40.0F);
+        AtomicReference<CompletableFuture<Image>> empty = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Image>> shown = new AtomicReference<>();
+        AtomicReference<Entity> display = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> empty.set(GameTestSupport.pictureOf(level, pose, 64, 36)))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, empty.get(), "picture of the empty floor"))
+            .thenExecute(() -> {
+                display.set(helper.spawn(EntityType.BLOCK_DISPLAY, new BlockPos(3, GameTestSupport.FLOOR_LAYER + 1, 4)));
+                CompoundTag saved = display.get().saveWithoutId(new CompoundTag());
+                saved.put("block_state", NbtUtils.writeBlockState(Blocks.DIAMOND_BLOCK.defaultBlockState()));
+                display.get().load(saved);
+                shown.set(GameTestSupport.pictureOf(level, pose, 64, 36));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, shown.get(), "picture of the block display"))
+            .thenExecute(() -> {
+                display.get().discard();
+                helper.assertFalse(Arrays.equals(empty.get().join().rgba(), shown.get().join().rgba()), "the block display is not drawn");
             })
             .thenSucceed();
     }

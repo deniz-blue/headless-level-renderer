@@ -21,6 +21,7 @@
   "server": [
     "AllayAnimationsMixin",
     "BreezeAnimationsMixin",
+    "DisplayRenderStateMixin",
     "GameRendererMixin",
     "GuardianAnimationsMixin",
     "IllusionerAnimationsMixin",

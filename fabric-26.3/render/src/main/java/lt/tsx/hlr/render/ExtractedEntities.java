@@ -4,7 +4,9 @@ import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import lt.tsx.hlr.api.CameraPose;
 import lt.tsx.hlr.api.LevelViewOptions;
 import net.minecraft.client.Camera;
@@ -17,6 +19,7 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.ChunkPos;
@@ -37,19 +40,21 @@ record ExtractedEntities(List<EntityRenderState> entities, List<BlockEntityRende
         return new ExtractedEntities(List.of(), List.of());
     }
 
-    static ExtractedEntities extract(ServerViewColumns columns, CameraPose camera, int width, int height, LevelViewOptions options, float partialTick) {
+    static ExtractedEntities extract(
+        ServerViewColumns columns, Executor renderThread, CameraPose camera, int width, int height, LevelViewOptions options, float partialTick
+    ) {
         Vec3 eye = MinecraftPoses.positionOf(camera);
         Frustum frustum = CameraProjection.frustum(camera, options, width, height);
         ChunkPos centre = ChunkPos.containing(BlockPos.containing(eye));
         int distance = options.distanceInChunks();
         return new ExtractedEntities(
-            extractEntities(columns, camera, eye, frustum, centre, distance, partialTick),
+            extractEntities(columns, renderThread, camera, eye, frustum, centre, distance, partialTick),
             extractBlockEntities(columns, eye, frustum, centre, distance, partialTick)
         );
     }
 
     private static List<EntityRenderState> extractEntities(
-        ServerViewColumns columns, CameraPose camera, Vec3 eye, Frustum frustum, ChunkPos centre, int distance, float partialTick
+        ServerViewColumns columns, Executor renderThread, CameraPose camera, Vec3 eye, Frustum frustum, ChunkPos centre, int distance, float partialTick
     ) {
         EntityRenderDispatcher renderers = Minecraft.getInstance().getEntityRenderDispatcher();
         renderers.prepare(posedCamera(camera), null);
@@ -64,7 +69,10 @@ record ExtractedEntities(List<EntityRenderState> entities, List<BlockEntityRende
             try {
                 if (renderers.getRenderer(entity) == null) continue;
                 if (!renderers.shouldRender(entity, frustum, eye.x, eye.y, eye.z, partialTick)) continue;
-                states.add(renderers.extractEntity(entity, partialTick));
+                // Minecraft splits a text display's lines while extracting it, uploading any glyph it hasn't used yet to the GPU.
+                states.add(entity instanceof Display.TextDisplay
+                    ? CompletableFuture.supplyAsync(() -> renderers.extractEntity(entity, partialTick), renderThread).join()
+                    : renderers.extractEntity(entity, partialTick));
             } catch (RuntimeException e) {
                 FAILED_ENTITY_TYPES.add(entity.getType());
                 LOGGER.error("Drawing {} failed; level views skip {} from now on", entity, EntityType.getKey(entity.getType()), e);

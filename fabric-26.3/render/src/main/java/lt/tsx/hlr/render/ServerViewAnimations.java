@@ -15,6 +15,7 @@ import lt.tsx.hlr.render.mixin.RabbitAnimationsInvoker;
 import lt.tsx.hlr.render.mixin.SpawnerSpinAccessor;
 import lt.tsx.hlr.render.mixin.TrialSpawnerSpinAccessor;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
 import net.minecraft.world.entity.animal.axolotl.Axolotl;
@@ -105,7 +106,9 @@ final class ServerViewAnimations {
 
     private static void tick(Entity entity) {
         Level level = entity.level();
-        if (entity instanceof Armadillo armadillo) {
+        if (entity instanceof Display display) {
+            display.tick();
+        } else if (entity instanceof Armadillo armadillo) {
             catchUp(armadillo, level, ((ArmadilloAnimationsInvoker) armadillo)::hlr$setupAnimationStates);
         } else if (entity instanceof Axolotl axolotl) {
             AxolotlAnimationsInvoker animations = (AxolotlAnimationsInvoker) axolotl;

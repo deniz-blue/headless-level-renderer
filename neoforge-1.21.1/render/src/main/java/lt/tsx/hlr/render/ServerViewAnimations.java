@@ -12,6 +12,7 @@ import lt.tsx.hlr.render.mixin.SpawnerSpinAccessor;
 import lt.tsx.hlr.render.mixin.TrialSpawnerSpinAccessor;
 import lt.tsx.hlr.render.mixin.VaultClientDataInvoker;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
 import net.minecraft.world.entity.animal.camel.Camel;
@@ -100,7 +101,9 @@ final class ServerViewAnimations {
     }
 
     private static void tick(Entity entity) {
-        if (entity instanceof Camel camel) {
+        if (entity instanceof Display display) {
+            display.tick();
+        } else if (entity instanceof Camel camel) {
             if (ticksDue(camel, camel.level()) > 0) ((CamelAnimationsInvoker) camel).hlr$setupAnimationStates();
         } else if (entity instanceof Armadillo armadillo) {
             if (ticksDue(armadillo, armadillo.level()) > 0) ((ArmadilloAnimationsInvoker) armadillo).hlr$setupAnimationStates();

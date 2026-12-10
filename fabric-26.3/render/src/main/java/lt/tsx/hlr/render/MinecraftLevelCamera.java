@@ -182,7 +182,7 @@ public final class MinecraftLevelCamera implements LevelCamera {
     }
 
     private ExtractedEntities extractEntities(CameraPose from, float partialTick) {
-        return ExtractedEntities.extract(view.columns(), from, width, height, options, partialTick);
+        return ExtractedEntities.extract(view.columns(), view.renderThread(), from, width, height, options, partialTick);
     }
 
     private void drawPending(PendingFrame pending, LevelEnvironment environment, ExtractedEntities entities) {
