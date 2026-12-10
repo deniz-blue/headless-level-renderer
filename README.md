@@ -16,6 +16,9 @@
   <img alt="Linux with Mesa EGL" src="https://img.shields.io/badge/Linux-Mesa%20EGL-lightgrey">
 </p>
 
+> [!WARNING]
+> **AI slop.** Nearly all of the code and docs here were written by AI agents (Claude), directed by Deniz. Expect rough edges.
+
 ## Gallery
 
 <table>
@@ -133,6 +136,19 @@ curl -H "Authorization: Bearer $(cat hlr-companion-token)" \
 | `neoforge-1.21.1/windowless-client` | a client with no window that serves the level of a server it has joined |
 
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers dev runs, GameTests and the stream measurement.
+
+## Known issues
+
+- Sodium: on a NeoForge 1.21.1 server with Sodium 0.8.13, 0.6–2.6% of pixels differ from one without it (the server loads Sodium's block models, leaf textures and cloud shader)
+- Sodium 0.8.15 needs NeoForge 21.1.262 or newer; this builds against 21.1.249
+- a client with Sodium is untested
+- at night, block light is weak on 26.3 (lit houses come out grey) and 1.21.1 has no stars
+- the shader light direction is global, so views of two dimensions drawn at the same time may race
+- the first picture takes about 7 s (class loading and JIT)
+- client-side animations (chest lids, the enchanting table book, mob animations) don't run on server views
+- players on a server are not drawn in server views
+- player heads with real skins are untested with no network
+- biome blending past the loaded area uses the first camera's biome
 
 ## Credits
 
