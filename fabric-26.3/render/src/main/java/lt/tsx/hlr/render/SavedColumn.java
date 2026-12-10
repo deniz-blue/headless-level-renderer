@@ -27,8 +27,7 @@ record SavedColumn(@Nullable SerializableChunkData chunk, List<CompoundTag> enti
         if (chunk.isEmpty()) return NEVER_GENERATED;
         SerializableChunkData data = SerializableChunkData.parse(level, level.palettedContainerFactory(), chunk.get());
         if (data == null || data.chunkStatus().getChunkType() != ChunkType.LEVELCHUNK) return NEVER_GENERATED;
-        ListTag entities = entityChunk.flatMap(tag -> tag.getList("Entities")).orElseGet(ListTag::new);
-        return new SavedColumn(data, entities.compoundStream().toList(), null);
+        return new SavedColumn(data, entitiesIn(entityChunk), null);
     }
 
     // ChunkDeleteLightFix: upgrading a chunk saved before Minecraft 1.21.9 deletes its light, and the game calculates it
@@ -55,6 +54,10 @@ record SavedColumn(@Nullable SerializableChunkData chunk, List<CompoundTag> enti
             }
         }
         return sections;
+    }
+
+    static List<CompoundTag> entitiesIn(Optional<CompoundTag> entityChunk) {
+        return entityChunk.flatMap(tag -> tag.getList("Entities")).orElseGet(ListTag::new).compoundStream().toList();
     }
 
     DetachedColumn detach(ServerLevel level, ChunkPos pos) {

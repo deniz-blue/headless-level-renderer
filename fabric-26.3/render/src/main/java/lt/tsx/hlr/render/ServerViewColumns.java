@@ -10,6 +10,7 @@ import java.util.concurrent.CompletionException;
 import java.util.function.LongPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
@@ -35,6 +36,8 @@ public final class ServerViewColumns {
     private final Long2ObjectMap<LevelChunk> copiedFromMemory = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<CompletableFuture<SavedColumn>> reads = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<DetachedColumn> detached = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectMap<CompletableFuture<List<CompoundTag>>> entityReads = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectMap<List<Entity>> savedEntitiesOfChunksInMemory = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<LevelChunk> emptyChunks = new Long2ObjectOpenHashMap<>();
     private @Nullable SectionCopies copies;
 
@@ -65,6 +68,7 @@ public final class ServerViewColumns {
         long key = column.pack();
         LevelChunk loaded = inMemory(level, column.x(), column.z());
         if (loaded != null) {
+            if (!finishReadingUnloadedEntities(column)) return false;
             reads.remove(key);
             detached.remove(key);
             copiedFromMemory.put(key, loaded);
@@ -74,6 +78,8 @@ public final class ServerViewColumns {
         CompletableFuture<SavedColumn> read = reads.computeIfAbsent(key, ignored -> files.read(column));
         if (!read.isDone()) return false;
         reads.remove(key);
+        entityReads.remove(key);
+        savedEntitiesOfChunksInMemory.remove(key);
         copiedFromMemory.remove(key);
         DetachedColumn saved = detach(read, column);
         detached.put(key, saved);
@@ -91,20 +97,19 @@ public final class ServerViewColumns {
 
     List<Entity> entities(AABB area) {
         List<Entity> entities = new ArrayList<>(level.getEntities((Entity) null, area, entity -> !(entity instanceof EnderDragonPart)));
-        for (Long2ObjectMap.Entry<DetachedColumn> column : detached.long2ObjectEntrySet()) {
-            if (level.areEntitiesLoaded(column.getLongKey())) continue;
-            for (Entity entity : column.getValue().entities()) if (entity.getBoundingBox().intersects(area)) entities.add(entity);
-        }
+        detached.long2ObjectEntrySet().forEach(column -> addSavedEntities(entities, column.getLongKey(), column.getValue().entities(), area));
+        savedEntitiesOfChunksInMemory.long2ObjectEntrySet().forEach(column -> addSavedEntities(entities, column.getLongKey(), column.getValue(), area));
         return entities;
     }
 
     boolean isOutdated(long column) {
         LevelChunk loaded = inMemory(level, ChunkPos.getX(column), ChunkPos.getZ(column));
-        return detached.containsKey(column) ? loaded != null : loaded != copiedFromMemory.get(column);
+        if (detached.containsKey(column)) return loaded != null;
+        return loaded != copiedFromMemory.get(column) || loaded != null && !level.areEntitiesLoaded(column) && !savedEntitiesOfChunksInMemory.containsKey(column);
     }
 
     void forgetColumnsExcept(LongPredicate needed) {
-        for (Long2ObjectMap<?> columns : List.of(copiedFromMemory, reads, detached, emptyChunks)) {
+        for (Long2ObjectMap<?> columns : List.of(copiedFromMemory, reads, detached, entityReads, savedEntitiesOfChunksInMemory, emptyChunks)) {
             columns.keySet().removeIf((long column) -> !needed.test(column));
         }
     }
@@ -118,6 +123,31 @@ public final class ServerViewColumns {
 
     public @Nullable BlockAndLightGetter detachedLightAt(Level asked, BlockPos pos) {
         return asked == level && copies != null && detached.containsKey(ChunkPos.pack(pos)) ? CopiedSectionRegion.of(copies) : null;
+    }
+
+    // ChunkMap still holds a chunk it is unloading after the entity manager has saved its entities and dropped them.
+    private boolean finishReadingUnloadedEntities(ChunkPos column) {
+        long key = column.pack();
+        if (level.areEntitiesLoaded(key)) {
+            entityReads.remove(key);
+            savedEntitiesOfChunksInMemory.remove(key);
+            return true;
+        }
+        CompletableFuture<List<CompoundTag>> read = entityReads.computeIfAbsent(key, ignored -> files.readEntities(column));
+        if (!read.isDone()) return false;
+        entityReads.remove(key);
+        try {
+            savedEntitiesOfChunksInMemory.put(key, SavedEntities.create(level, read.join()));
+        } catch (CompletionException e) {
+            LOGGER.error("Reading entities of chunk {} of {} from disk failed; the view draws it without them", column, level.dimension().identifier(), e.getCause());
+            savedEntitiesOfChunksInMemory.put(key, List.of());
+        }
+        return true;
+    }
+
+    private void addSavedEntities(List<Entity> entities, long column, List<Entity> saved, AABB area) {
+        if (level.areEntitiesLoaded(column)) return;
+        for (Entity entity : saved) if (entity.getBoundingBox().intersects(area)) entities.add(entity);
     }
 
     private DetachedColumn detach(CompletableFuture<SavedColumn> read, ChunkPos column) {

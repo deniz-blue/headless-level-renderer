@@ -3,6 +3,7 @@ package lt.tsx.hlr.render;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -48,12 +49,16 @@ final class SavedColumnFiles {
         // RegionFileStorage creates the region file it is asked to read from.
         String region = "r." + column.getRegionX() + "." + column.getRegionZ() + ".mca";
         if (!Files.exists(chunkRegions.resolve(region))) return CompletableFuture.completedFuture(SavedColumn.NEVER_GENERATED);
-        CompletableFuture<Optional<CompoundTag>> entities = Files.exists(entityRegions.resolve(region)) ? readEntities(column) : CompletableFuture.completedFuture(Optional.empty());
+        CompletableFuture<Optional<CompoundTag>> entities = Files.exists(entityRegions.resolve(region)) ? readEntityChunk(column) : CompletableFuture.completedFuture(Optional.empty());
         return level.getChunkSource().chunkMap.readChunk(column)
             .thenCombineAsync(entities, (chunk, entityChunk) -> SavedColumn.parse(level, chunk, entityChunk), Util.backgroundExecutor());
     }
 
-    private CompletableFuture<Optional<CompoundTag>> readEntities(ChunkPos column) {
+    CompletableFuture<List<CompoundTag>> readEntities(ChunkPos column) {
+        return readEntityChunk(column).thenApply(SavedColumn::entitiesIn);
+    }
+
+    private CompletableFuture<Optional<CompoundTag>> readEntityChunk(ChunkPos column) {
         SimpleRegionStorage storage = ((EntityStorage) level.entityManager.permanentStorage).simpleRegionStorage;
         return storage.read(column).thenApplyAsync(tag -> tag.map(saved -> storage.upgradeChunkTag(saved, -1)), Util.backgroundExecutor());
     }

@@ -47,7 +47,7 @@ record SavedColumn(
         if (chunk.isEmpty() || ChunkSerializer.getChunkTypeFromTag(chunk.get()) != ChunkType.LEVELCHUNK) return NEVER_GENERATED;
         SavedColumn column = new SavedColumn(
             new LevelChunkSection[level.getSectionsCount()], new Int2ObjectOpenHashMap<>(), new Int2ObjectOpenHashMap<>(),
-            compounds(chunk.get(), "block_entities"), entityChunk.map(tag -> compounds(tag, "Entities")).orElse(List.of())
+            compounds(chunk.get(), "block_entities"), entitiesIn(entityChunk)
         );
         Registry<Biome> biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
         Codec<PalettedContainerRO<Holder<Biome>>> biomeCodec = ChunkSerializer.makeBiomeCodec(biomes);
@@ -59,6 +59,10 @@ record SavedColumn(
             if (index >= 0 && index < column.sections.length) column.sections[index] = section(section, biomes, biomeCodec);
         }
         return column;
+    }
+
+    static List<CompoundTag> entitiesIn(Optional<CompoundTag> entityChunk) {
+        return entityChunk.map(tag -> compounds(tag, "Entities")).orElse(List.of());
     }
 
     DetachedColumn detach(ServerLevel level, ChunkPos pos) {
