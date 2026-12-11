@@ -19,6 +19,7 @@ final class GameTestSupport {
     static final String FLOOR_STRUCTURE = "stone_floor";
     static final int FLOOR_LAYER = 1;
     static final double STANDING_HEIGHT = FLOOR_LAYER + 1.0;
+    static final int NOON = 6000;
 
     private GameTestSupport() {
     }

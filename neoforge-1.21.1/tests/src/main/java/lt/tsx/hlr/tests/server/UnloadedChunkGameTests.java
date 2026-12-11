@@ -23,7 +23,6 @@ public final class UnloadedChunkGameTests {
     private static final BlockPos SAVED_PLATFORM = new BlockPos(200_008, 100, 200_008);
     private static final int WIDTH = 64;
     private static final int HEIGHT = 36;
-    private static final int NOON = 6000;
 
     private UnloadedChunkGameTests() {
     }
@@ -55,7 +54,7 @@ public final class UnloadedChunkGameTests {
             .thenExecute(() -> buildPlatform(level, chunk))
             .thenIdle(20)
             .thenExecute(() -> {
-                level.setDayTime(NOON);
+                level.setDayTime(GameTestSupport.NOON);
                 loaded.set(GameTestSupport.pictureOf(level, lookingDown(SAVED_PLATFORM), WIDTH, HEIGHT));
             })
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, loaded.get(), "picture of the loaded chunk"))
@@ -63,7 +62,7 @@ public final class UnloadedChunkGameTests {
             .thenWaitUntil(() -> assertNotLoaded(helper, chunk))
             .thenIdle(40)
             .thenExecute(() -> {
-                level.setDayTime(NOON);
+                level.setDayTime(GameTestSupport.NOON);
                 saved.set(GameTestSupport.pictureOf(level, lookingDown(SAVED_PLATFORM), WIDTH, HEIGHT));
             })
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, saved.get(), "picture of the saved chunk"))
