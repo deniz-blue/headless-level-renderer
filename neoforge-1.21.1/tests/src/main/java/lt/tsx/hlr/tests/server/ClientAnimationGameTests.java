@@ -1,6 +1,8 @@
 package lt.tsx.hlr.tests.server;
 
+import com.mojang.authlib.GameProfile;
 import java.util.Arrays;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import lt.tsx.hlr.api.CameraPose;
@@ -11,8 +13,13 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
@@ -61,6 +68,25 @@ public final class ClientAnimationGameTests {
                 helper.assertFalse(Arrays.equals(closed.get().join().rgba(), opened.get().join().rgba()), "the open chest is drawn closed");
             })
             .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200, batch = OWN_BATCH)
+    public static void serverSwingsLegsOfWalkingPlayer(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos start = helper.absolutePos(new BlockPos(1, GameTestSupport.FLOOR_LAYER + 1, 4));
+        GameProfile profile = new GameProfile(UUID.randomUUID(), "gt_walker");
+        ServerPlayer walker = new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault());
+        walker.setPos(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+        ServerGamePacketListenerImpl connection = new ServerGamePacketListenerImpl(
+            level.getServer(), new Connection(PacketFlow.SERVERBOUND), walker, CommonListenerCookie.createInitial(profile, false)
+        );
+        for (int tick = 0; tick < 10; tick++) {
+            walker.setPos(walker.position().add(0.2, 0.0, 0.0));
+            connection.tick();
+        }
+        float speed = walker.walkAnimation.speed();
+        helper.assertTrue(speed > 0.5F, "a walking player's legs hang still: walk animation speed = " + speed);
+        helper.succeed();
     }
 
     @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200, batch = OWN_BATCH)

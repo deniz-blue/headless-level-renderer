@@ -35,6 +35,7 @@
     "ServerLevelAnimationEventsMixin",
     "SkinManagerMixin",
     "StructureBlockRendererMixin",
+    "WalkAnimationOnServerMixin",
     "WardenAnimationsMixin"
   ],
   "client": [
