@@ -57,9 +57,10 @@ final class SectionCopies implements BiomeResolver {
     private final boolean hasSkyLight;
     private final CardinalLighting cardinalLighting;
     private final BiomeManager biomeManager;
-    private final Holder<Biome> biomeOutsideCopies;
+    private final Level level;
 
-    SectionCopies(Level level, BlockPos camera) {
+    SectionCopies(Level level) {
+        this.level = level;
         this.minSection = level.getMinSectionY();
         this.maxSection = level.getMaxSectionY();
         this.minY = level.getMinY();
@@ -67,11 +68,6 @@ final class SectionCopies implements BiomeResolver {
         this.hasSkyLight = level.dimensionType().hasSkyLight();
         this.cardinalLighting = level.dimensionType().cardinalLightType().get();
         this.biomeManager = level.getBiomeManager().withDifferentSource(this);
-        this.biomeOutsideCopies = level.getBiome(camera);
-    }
-
-    boolean hasBiomeOutsideCopies(Holder<Biome> biome) {
-        return biomeOutsideCopies.equals(biome);
     }
 
     int minSection() {
@@ -192,7 +188,7 @@ final class SectionCopies implements BiomeResolver {
     public Holder<Biome> getNoiseBiome(int quartX, int quartY, int quartZ) {
         int clampedY = Mth.clamp(quartY, QuartPos.fromSection(minSection), QuartPos.fromSection(maxSection + 1) - 1);
         SectionCopy section = section(QuartPos.toSection(quartX), QuartPos.toSection(clampedY), QuartPos.toSection(quartZ));
-        if (section == null) return biomeOutsideCopies;
+        if (section == null) return level.getUncachedNoiseBiome(quartX, clampedY, quartZ);
         return section.biomes().get(quartX & 3, clampedY & 3, quartZ & 3);
     }
 

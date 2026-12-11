@@ -60,9 +60,10 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
     private final boolean hasSkyLight;
     private final FaceShading shading;
     private final BiomeManager biomeManager;
-    private final Holder<Biome> biomeOutsideCopies;
+    private final Level level;
 
-    SectionCopies(Level level, BlockPos camera) {
+    SectionCopies(Level level) {
+        this.level = level;
         this.minSection = level.getMinSection();
         this.maxSection = level.getMaxSection();
         this.minBuildHeight = level.getMinBuildHeight();
@@ -70,11 +71,6 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
         this.hasSkyLight = level.dimensionType().hasSkyLight();
         this.shading = FaceShading.of(level);
         this.biomeManager = level.getBiomeManager().withDifferentSource(this);
-        this.biomeOutsideCopies = level.getBiome(camera);
-    }
-
-    boolean hasBiomeOutsideCopies(Holder<Biome> biome) {
-        return biomeOutsideCopies.equals(biome);
     }
 
     int minSection() {
@@ -143,7 +139,7 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
     }
 
     Holder<Biome> noiseBiome(@Nullable SectionCopy section, int quartX, int clampedQuartY, int quartZ) {
-        if (section == null) return biomeOutsideCopies;
+        if (section == null) return level.getUncachedNoiseBiome(quartX, clampedQuartY, quartZ);
         return section.biomes().get(quartX & 3, clampedQuartY & 3, quartZ & 3);
     }
 

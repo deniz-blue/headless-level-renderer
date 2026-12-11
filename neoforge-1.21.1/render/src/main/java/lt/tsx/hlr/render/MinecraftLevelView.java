@@ -22,7 +22,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Executor;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -119,15 +118,6 @@ public final class MinecraftLevelView implements LevelView {
         return cameras.isEmpty() && System.nanoTime() - lastCameraClosedNanos >= nanos;
     }
 
-    boolean hasCameras() {
-        return !cameras.isEmpty();
-    }
-
-    boolean canTakePictureAt(CameraPose pose) {
-        SectionCopies copies = this.copies;
-        return copies == null || copies.hasBiomeOutsideCopies(level.getBiome(BlockPos.containing(pose.x(), pose.y(), pose.z())));
-    }
-
     void sectionChanged(long section) {
         changedSections.add(section);
         if (cameras.isEmpty() && changesWithoutCameras.incrementAndGet() > MAXIMUM_CHANGES_WHILE_WITHOUT_CAMERAS) close();
@@ -154,8 +144,7 @@ public final class MinecraftLevelView implements LevelView {
         cameras.forEach(camera -> camera.addViewpoints(viewpoints));
         if (copies == null) {
             if (viewpoints.isEmpty()) return;
-            CameraPose first = viewpoints.getFirst().pose();
-            copies = new SectionCopies(level, BlockPos.containing(first.x(), first.y(), first.z()));
+            copies = new SectionCopies(level);
         }
         meshesBySmoothLighting.values().forEach(SectionMeshes::takeBackQueued);
         for (Viewpoint viewpoint : viewpoints) {

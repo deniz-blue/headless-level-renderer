@@ -141,7 +141,6 @@ curl -H "Authorization: Bearer $(cat hlr-companion-token)" \
 - Sodium 0.8.15 needs NeoForge 21.1.262 or newer; this builds against 21.1.249
 - the first picture after a server starts takes 1.5–2.5 s, later ones about 0.2 s
 - on a server, a skin not seen before is drawn as a default one until it has downloaded. With no network it stays default
-- biome blending past the loaded area uses the first camera's biome
 
 ## Credits
 

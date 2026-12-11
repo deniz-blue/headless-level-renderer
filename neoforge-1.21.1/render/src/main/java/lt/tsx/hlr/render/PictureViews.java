@@ -25,16 +25,10 @@ public final class PictureViews {
     private PictureViews() {
     }
 
-    public static LevelView borrow(ServerLevel level, CameraPose pose) {
+    public static LevelView borrow(ServerLevel level) {
         if (UNUSED_NANOS_BEFORE_CLOSING <= 0) return LevelViews.open(level);
         MinecraftLevelView kept = KEPT.get(level);
-        if (kept != null && (kept.isClosed() || !kept.canTakePictureAt(pose))) {
-            KEPT.remove(level);
-            if (kept.hasCameras()) return LevelViews.open(level);
-            kept.close();
-            kept = null;
-        }
-        if (kept == null) {
+        if (kept == null || kept.isClosed()) {
             kept = (MinecraftLevelView) LevelViews.open(level);
             KEPT.put(level, kept);
         }

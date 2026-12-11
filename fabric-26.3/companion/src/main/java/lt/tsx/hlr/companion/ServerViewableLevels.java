@@ -38,7 +38,7 @@ final class ServerViewableLevels implements ViewableLevels {
 
         @Override
         public LevelView openViewForPicture(CameraPose pose) {
-            return PictureViews.borrow(level, pose);
+            return PictureViews.borrow(level);
         }
 
         @Override

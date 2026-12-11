@@ -43,7 +43,7 @@ final class GameTestSupport {
     }
 
     static CompletableFuture<Image> pictureThroughKeptView(ServerLevel level, CameraPose pose, int width, int height) {
-        LevelView view = PictureViews.borrow(level, pose);
+        LevelView view = PictureViews.borrow(level);
         return view.createCamera(pose, width, height).render()
             .whenComplete((frame, failure) -> view.close())
             .thenApply(RenderedFrame::pixels);
