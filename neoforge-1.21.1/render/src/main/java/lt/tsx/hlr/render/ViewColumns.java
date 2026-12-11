@@ -21,6 +21,10 @@ interface ViewColumns {
 
     @Nullable LevelChunk chunk(int chunkX, int chunkZ);
 
+    default @Nullable LevelChunk chunkInMemory(int chunkX, int chunkZ) {
+        return chunk(chunkX, chunkZ);
+    }
+
     default List<Entity> entities(AABB area) {
         return level().getEntities((Entity) null, area, entity -> true);
     }

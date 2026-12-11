@@ -104,6 +104,11 @@ public final class ServerViewColumns implements ViewColumns {
     }
 
     @Override
+    public @Nullable LevelChunk chunkInMemory(int chunkX, int chunkZ) {
+        return inMemory(level, chunkX, chunkZ);
+    }
+
+    @Override
     public List<Entity> entities(AABB area) {
         List<Entity> entities = new ArrayList<>(ViewColumns.super.entities(area));
         detached.long2ObjectEntrySet().forEach(column -> addSavedEntities(entities, column.getLongKey(), column.getValue().entities(), area));

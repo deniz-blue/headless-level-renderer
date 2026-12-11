@@ -208,7 +208,7 @@ public final class MinecraftLevelView implements LevelView {
             int z = SectionPos.z(section);
             long column = ChunkPos.asLong(x, z);
             if (!copiedColumns.contains(column) || y < copies.minSection() || y >= copies.maxSection()) continue;
-            LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
+            LevelChunk chunk = columns.chunkInMemory(x, z);
             if (chunk == null) continue;
             SubLevelPlot plot = plots.at(column);
             copies.copySection(SectionLight.of(plot == null ? level.getLightEngine() : plot.light()), chunk, y);

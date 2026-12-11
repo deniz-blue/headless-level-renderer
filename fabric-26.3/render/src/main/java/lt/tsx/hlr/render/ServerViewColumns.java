@@ -95,6 +95,10 @@ public final class ServerViewColumns {
         return saved == null ? null : saved.chunk();
     }
 
+    @Nullable LevelChunk chunkInMemory(int chunkX, int chunkZ) {
+        return inMemory(level, chunkX, chunkZ);
+    }
+
     List<Entity> entities(AABB area) {
         List<Entity> entities = new ArrayList<>(level.getEntities((Entity) null, area, entity -> !(entity instanceof EnderDragonPart)));
         detached.long2ObjectEntrySet().forEach(column -> addSavedEntities(entities, column.getLongKey(), column.getValue().entities(), area));
