@@ -24,6 +24,7 @@
   ],
   "server": [
     "AllayAnimationsMixin",
+    "ArmadilloAnimationsMixin",
     "DisplayRenderStateMixin",
     "GuardianAnimationsMixin",
     "IllusionerAnimationsMixin",

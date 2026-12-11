@@ -44,6 +44,8 @@ public final class ClientAnimationGameTests {
     private static final int TICKS_FOR_A_CAMEL_TO_SIT = 60;
     private static final int TICKS_FOR_A_TRIAL_SPAWNER_TO_WAKE = 10;
     private static final int TICKS_FOR_A_POLAR_BEAR_TO_STAND = 10;
+    private static final int MILLISECONDS_OF_A_PEEK = 2500;
+    private static final byte PEEK_EVENT = 64;
 
     private ClientAnimationGameTests() {
     }
@@ -162,6 +164,26 @@ public final class ClientAnimationGameTests {
                 helper.assertTrue(striking, "the striking warden is drawn idle");
                 helper.assertTrue(standing > 0.9F, "the standing polar bear is drawn on all fours: " + standing);
                 helper.assertTrue(height == heightOnAllFours, "standing changed the polar bear's size on the server: " + height);
+            })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200, batch = OWN_BATCH)
+    public static void serverPlaysPeekOfScaredArmadilloOnlyWhenItPeeks(GameTestHelper helper) {
+        Armadillo armadillo = helper.spawnWithNoFreeWill(EntityType.ARMADILLO, new BlockPos(3, GameTestSupport.FLOOR_LAYER + 1, 4));
+        armadillo.switchToState(Armadillo.ArmadilloState.SCARED);
+        helper.startSequence()
+            .thenIdle(2)
+            .thenExecute(() -> {
+                long played = armadillo.peekAnimationState.getAccumulatedTime();
+                helper.assertTrue(played >= MILLISECONDS_OF_A_PEEK, "an armadillo that has not peeked is drawn peeking: " + played);
+                helper.getLevel().broadcastEntityEvent(armadillo, PEEK_EVENT);
+            })
+            .thenIdle(2)
+            .thenExecute(() -> {
+                long played = armadillo.peekAnimationState.getAccumulatedTime();
+                armadillo.discard();
+                helper.assertTrue(played < MILLISECONDS_OF_A_PEEK, "the peeking armadillo is drawn rolled up: " + played);
             })
             .thenSucceed();
     }
