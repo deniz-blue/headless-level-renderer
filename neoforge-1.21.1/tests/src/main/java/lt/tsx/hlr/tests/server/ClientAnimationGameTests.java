@@ -2,6 +2,7 @@ package lt.tsx.hlr.tests.server;
 
 import com.mojang.authlib.GameProfile;
 import java.util.Arrays;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
@@ -26,6 +27,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.animal.PolarBear;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
 import net.minecraft.world.entity.animal.camel.Camel;
+import net.minecraft.world.entity.monster.Shulker;
 import net.minecraft.world.entity.monster.breeze.Breeze;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.level.GameType;
@@ -36,6 +38,7 @@ import net.minecraft.world.level.block.entity.SkullBlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity;
 import net.minecraft.world.level.block.entity.vault.VaultBlockEntity;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 @PrefixGameTestTemplate(false)
@@ -44,6 +47,7 @@ public final class ClientAnimationGameTests {
     private static final int TICKS_FOR_A_CAMEL_TO_SIT = 60;
     private static final int TICKS_FOR_A_TRIAL_SPAWNER_TO_WAKE = 10;
     private static final int TICKS_FOR_A_POLAR_BEAR_TO_STAND = 10;
+    private static final int TICKS_FOR_A_SHULKER_TO_ARRIVE = 10;
     private static final int MILLISECONDS_OF_A_PEEK = 2500;
     private static final byte PEEK_EVENT = 64;
 
@@ -184,6 +188,27 @@ public final class ClientAnimationGameTests {
                 long played = armadillo.peekAnimationState.getAccumulatedTime();
                 armadillo.discard();
                 helper.assertTrue(played < MILLISECONDS_OF_A_PEEK, "the peeking armadillo is drawn rolled up: " + played);
+            })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200, batch = OWN_BATCH)
+    public static void serverSlidesTeleportedShulker(GameTestHelper helper) {
+        Shulker shulker = helper.spawnWithNoFreeWill(EntityType.SHULKER, new BlockPos(3, GameTestSupport.FLOOR_LAYER + 1, 4));
+        Vec3 destination = GameTestSupport.onFloor(helper, 6.5, 4.5);
+        helper.startSequence()
+            .thenIdle(2)
+            .thenExecute(() -> shulker.setPos(destination.x, destination.y, destination.z))
+            .thenIdle(2)
+            .thenExecute(() -> {
+                Optional<Vec3> slide = shulker.getRenderPosition(1.0F);
+                helper.assertTrue(slide.isPresent() && slide.get().x < 0, "the teleported shulker is not drawn on its way from the left: " + slide);
+            })
+            .thenIdle(TICKS_FOR_A_SHULKER_TO_ARRIVE)
+            .thenExecute(() -> {
+                Optional<Vec3> slide = shulker.getRenderPosition(1.0F);
+                shulker.discard();
+                helper.assertTrue(slide.isEmpty(), "the teleported shulker never arrives: " + slide);
             })
             .thenSucceed();
     }

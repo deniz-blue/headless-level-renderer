@@ -30,6 +30,7 @@
     "IllusionerAnimationsMixin",
     "PolarBearAnimationsMixin",
     "ServerLevelAnimationEventsMixin",
+    "ShulkerAnimationsMixin",
     "WalkAnimationOnServerMixin",
     "WardenAnimationsMixin"
   ],

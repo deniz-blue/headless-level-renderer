@@ -34,6 +34,7 @@
     "PolarBearAnimationsMixin",
     "ServerChunkCacheMixin",
     "ServerLevelAnimationEventsMixin",
+    "ShulkerAnimationsMixin",
     "SkinManagerMixin",
     "StructureBlockRendererMixin",
     "WalkAnimationOnServerMixin",
