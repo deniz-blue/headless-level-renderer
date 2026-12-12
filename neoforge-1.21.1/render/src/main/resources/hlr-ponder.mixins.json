@@ -5,6 +5,7 @@
   "plugin": "lt.tsx.hlr.render.server.ClientClassesOnServer",
   "compatibilityLevel": "JAVA_17",
   "server": [
+    "client.accessor.BufferBuilderAccessor",
     "client.accessor.ParticleEngineAccessor"
   ]
 }
