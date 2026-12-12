@@ -2,11 +2,16 @@ package lt.tsx.hlr.tests.server;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import lt.tsx.hlr.api.CameraPose;
 import lt.tsx.hlr.api.Image;
+import lt.tsx.hlr.api.LevelCamera;
+import lt.tsx.hlr.api.LevelView;
+import lt.tsx.hlr.api.LevelViewOptions;
 import lt.tsx.hlr.render.HeadlessLevelRenderer;
+import lt.tsx.hlr.render.LevelViews;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -20,6 +25,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class UnloadedChunkGameTests {
     private static final BlockPos NEVER_VISITED = new BlockPos(300_008, 100, 300_008);
+    private static final List<BlockPos> FAR_APART_NEVER_VISITED = List.of(
+        new BlockPos(500_008, 100, 500_008), new BlockPos(-500_008, 100, 500_008), new BlockPos(500_008, 100, -500_008), new BlockPos(-500_008, 100, -500_008)
+    );
+    private static final int WIDEST_DISTANCE_IN_CHUNKS = 32;
     private static final BlockPos SAVED_PLATFORM = new BlockPos(200_008, 100, 200_008);
     private static final int WIDTH = 64;
     private static final int HEIGHT = 36;
@@ -41,6 +50,20 @@ public final class UnloadedChunkGameTests {
                 String region = "r." + new ChunkPos(NEVER_VISITED).getRegionX() + "." + new ChunkPos(NEVER_VISITED).getRegionZ() + ".mca";
                 helper.assertFalse(Files.exists(world.resolve("region").resolve(region)), "the picture created a region file");
             })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 600)
+    public static void widestPicturesAtOnceFinishWithinHalfAMinute(GameTestHelper helper) {
+        LevelViewOptions widest = new LevelViewOptions(1.0F, 70.0F, WIDEST_DISTANCE_IN_CHUNKS, true);
+        LevelView view = LevelViews.open(helper.getLevel());
+        CompletableFuture<?>[] pictures = FAR_APART_NEVER_VISITED.stream().map(place -> {
+            LevelCamera camera = view.createCamera(new CameraPose(place.getX(), place.getY(), place.getZ(), 0.0F, 10.0F), WIDTH, HEIGHT, widest);
+            return camera.render();
+        }).toArray(CompletableFuture[]::new);
+        CompletableFuture<Void> all = CompletableFuture.allOf(pictures).whenComplete((done, failure) -> view.close());
+        helper.startSequence()
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, all, "four pictures at the widest distance"))
             .thenSucceed();
     }
 

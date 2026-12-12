@@ -132,14 +132,14 @@ public final class MinecraftLevelView implements LevelView {
         if (cameras.isEmpty()) return;
         long start = System.nanoTime();
         long startCpu = THREADS.getCurrentThreadCpuTime();
-        columns.readLevel(() -> readChanges(start));
+        columns.readLevel(this::readChanges);
         if (closed) releaseMeshes();
         long nanos = System.nanoTime() - start;
         long cpuNanos = THREADS.getCurrentThreadCpuTime() - startCpu;
         cameras.forEach(camera -> camera.gameTicked(nanos, cpuNanos));
     }
 
-    private void readChanges(long tickStart) {
+    private void readChanges() {
         List<Viewpoint> viewpoints = new ArrayList<>();
         cameras.forEach(camera -> camera.addViewpoints(viewpoints));
         if (copies == null) {
@@ -157,7 +157,7 @@ public final class MinecraftLevelView implements LevelView {
         copiedColumns.removeIf((long column) -> plots.at(column) == null && columns.isOutdated(column));
         copyChangedSections();
         copySubLevelPlots(viewpoints);
-        LongSet awaitedColumns = copyNewColumns(neededColumns, tickStart);
+        LongSet awaitedColumns = copyNewColumns(neededColumns);
         markCompleteColumnsForMeshing(viewpoints);
         meshesBySmoothLighting.forEach((smooth, meshes) -> meshes.queueNearest(viewpoints.stream().filter(viewpoint -> viewpoint.smoothLighting() == smooth).toList()));
         if (!level.isClientSide()) ServerViewAnimations.tick(columns, viewpoints);
@@ -217,15 +217,16 @@ public final class MinecraftLevelView implements LevelView {
         }
     }
 
-    private LongSet copyNewColumns(Long2IntMap neededColumns, long tickStart) {
+    private LongSet copyNewColumns(Long2IntMap neededColumns) {
         LongArrayList missing = new LongArrayList();
         for (long column : neededColumns.keySet()) if (!copiedColumns.contains(column)) missing.add(column);
         LongArrays.mergeSort(missing.elements(), 0, missing.size(), (first, second) -> Integer.compare(neededColumns.get(first), neededColumns.get(second)));
         LongSet awaited = new LongOpenHashSet();
         boolean outOfTime = false;
+        long copyStart = System.nanoTime();
         for (long key : missing) {
             ChunkPos column = new ChunkPos(key);
-            outOfTime = outOfTime || System.nanoTime() - tickStart > COPY_BUDGET_NANOS_PER_TICK;
+            outOfTime = outOfTime || System.nanoTime() - copyStart > COPY_BUDGET_NANOS_PER_TICK;
             if (outOfTime) {
                 awaited.add(column.toLong());
                 continue;
