@@ -9,6 +9,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrays;
+import it.unimi.dsi.fastutil.longs.LongList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.lang.management.ManagementFactory;
@@ -46,6 +47,15 @@ public final class MinecraftLevelView implements LevelView {
 
     private @Nullable SectionCopies copies;
     private final LongSet copiedColumns = new LongOpenHashSet();
+    private final LongArrayList columnsCopiedThisTick = new LongArrayList();
+    private @Nullable List<ColumnRange> rangesOfLastTick;
+    private LongArrayList neededColumnsNearestFirst = new LongArrayList();
+
+    private record ColumnRange(ChunkPos centre, int distanceInChunks, boolean smoothLighting) {
+        static ColumnRange of(Viewpoint viewpoint) {
+            return new ColumnRange(viewpoint.centre(), viewpoint.distanceInChunks(), viewpoint.smoothLighting());
+        }
+    }
 
     MinecraftLevelView(ServerLevel level, Executor renderThread) {
         this.columns = new ServerViewColumns(level);
@@ -115,8 +125,8 @@ public final class MinecraftLevelView implements LevelView {
         if (cameras.isEmpty() && changesWithoutCameras.incrementAndGet() > MAXIMUM_CHANGES_WHILE_WITHOUT_CAMERAS) close();
     }
 
-    boolean isReadyFor(Viewpoint viewpoint, LongSet awaitedColumns) {
-        for (long column : awaitedColumns) if (viewpoint.needsCopyOf(column)) return false;
+    boolean isReadyFor(Viewpoint viewpoint, LongList awaitedColumns) {
+        for (int i = 0; i < awaitedColumns.size(); i++) if (viewpoint.needsCopyOf(awaitedColumns.getLong(i))) return false;
         return !meshesBySmoothLighting.get(viewpoint.smoothLighting()).isUnfinishedFor(viewpoint);
     }
 
@@ -144,12 +154,23 @@ public final class MinecraftLevelView implements LevelView {
                 viewpoint.smoothLighting(), smooth -> new SectionMeshes(copies, smooth, renderThread)
             );
         }
-        Long2IntLinkedOpenHashMap neededColumns = squaredDistancesOfColumnsNeededBy(viewpoints);
-        forgetColumnsOutside(viewpoints, neededColumns);
+        List<ColumnRange> ranges = viewpoints.stream().map(ColumnRange::of).toList();
+        boolean rangesChanged = !ranges.equals(rangesOfLastTick);
+        if (rangesChanged) {
+            rangesOfLastTick = ranges;
+            Long2IntMap neededColumns = squaredDistancesOfColumnsNeededBy(viewpoints);
+            neededColumnsNearestFirst = nearestFirst(neededColumns);
+            forgetColumnsOutside(viewpoints, neededColumns);
+        }
         copiedColumns.removeIf((long column) -> columns.isOutdated(column));
         copyChangedSections();
-        LongSet awaitedColumns = copyNewColumns(neededColumns);
-        markCompleteColumnsForMeshing(viewpoints);
+        columnsCopiedThisTick.clear();
+        LongList awaitedColumns = copyNewColumns();
+        if (rangesChanged) {
+            markCompleteColumnsForMeshing(viewpoints);
+        } else {
+            markCompleteColumnsAround(columnsCopiedThisTick, viewpoints);
+        }
         meshesBySmoothLighting.forEach((smooth, meshes) -> meshes.queueNearest(viewpoints.stream().filter(viewpoint -> viewpoint.smoothLighting() == smooth).toList()));
         ServerViewAnimations.tick(columns, viewpoints);
         cameras.forEach(camera -> camera.tick(awaitedColumns));
@@ -207,14 +228,19 @@ public final class MinecraftLevelView implements LevelView {
         }
     }
 
-    private LongSet copyNewColumns(Long2IntMap neededColumns) {
-        LongArrayList missing = new LongArrayList();
-        for (long column : neededColumns.keySet()) if (!copiedColumns.contains(column)) missing.add(column);
-        LongArrays.mergeSort(missing.elements(), 0, missing.size(), (first, second) -> Integer.compare(neededColumns.get(first), neededColumns.get(second)));
-        LongSet awaited = new LongOpenHashSet();
+    private static LongArrayList nearestFirst(Long2IntMap squaredDistances) {
+        LongArrayList columns = new LongArrayList(squaredDistances.keySet());
+        LongArrays.mergeSort(columns.elements(), 0, columns.size(), (first, second) -> Integer.compare(squaredDistances.get(first), squaredDistances.get(second)));
+        return columns;
+    }
+
+    private LongList copyNewColumns() {
+        LongList awaited = new LongArrayList();
         boolean outOfTime = false;
         long copyStart = System.nanoTime();
-        for (long key : missing) {
+        for (int i = 0; i < neededColumnsNearestFirst.size(); i++) {
+            long key = neededColumnsNearestFirst.getLong(i);
+            if (copiedColumns.contains(key)) continue;
             ChunkPos column = ChunkPos.unpack(key);
             outOfTime = outOfTime || System.nanoTime() - copyStart > COPY_BUDGET_NANOS_PER_TICK;
             if (outOfTime) {
@@ -226,6 +252,7 @@ public final class MinecraftLevelView implements LevelView {
                 continue;
             }
             copiedColumns.add(key);
+            columnsCopiedThisTick.add(key);
             meshesBySmoothLighting.values().forEach(meshes -> meshes.columnCopied(key));
         }
         return awaited;
@@ -240,6 +267,23 @@ public final class MinecraftLevelView implements LevelView {
                 for (int z = centre.z() - distance; z <= centre.z() + distance; z++) {
                     long column = ChunkPos.pack(x, z);
                     if (!meshes.hasColumn(column) && neighbourhoodCopied(x, z)) meshes.addColumn(column);
+                }
+            }
+        }
+    }
+
+    private void markCompleteColumnsAround(LongArrayList copied, List<Viewpoint> viewpoints) {
+        for (int i = 0; i < copied.size(); i++) {
+            int copiedX = ChunkPos.getX(copied.getLong(i));
+            int copiedZ = ChunkPos.getZ(copied.getLong(i));
+            for (int x = copiedX - 1; x <= copiedX + 1; x++) {
+                for (int z = copiedZ - 1; z <= copiedZ + 1; z++) {
+                    long column = ChunkPos.pack(x, z);
+                    for (Viewpoint viewpoint : viewpoints) {
+                        if (!viewpoint.needsMeshOf(column)) continue;
+                        SectionMeshes meshes = meshesBySmoothLighting.get(viewpoint.smoothLighting());
+                        if (!meshes.hasColumn(column) && neighbourhoodCopied(x, z)) meshes.addColumn(column);
+                    }
                 }
             }
         }

@@ -1,7 +1,7 @@
 package lt.tsx.hlr.render;
 
 import com.mojang.logging.LogUtils;
-import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.longs.LongList;
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadMXBean;
 import java.util.ArrayList;
@@ -163,7 +163,7 @@ public final class MinecraftLevelCamera implements LevelCamera {
         counters.gameTicked(nanos, cpuNanos);
     }
 
-    void tick(LongSet awaitedColumns) {
+    void tick(LongList awaitedColumns) {
         if (stream != null) environment = LevelEnvironment.of(view.level(), pose, options);
         for (PendingFrame pending : framesBeingCopiedFor) {
             if (view.isReadyFor(new Viewpoint(pending.pose, width, height, options, false, true), awaitedColumns)) requestDraw(pending);

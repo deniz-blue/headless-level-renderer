@@ -51,7 +51,8 @@ final class ServerViewAnimations {
 
     static void tick(ServerViewColumns columns, List<Viewpoint> viewpoints) {
         Level level = columns.level();
-        LongSet visited = new LongOpenHashSet();
+        int columnsInRange = viewpoints.stream().mapToInt(viewpoint -> (2 * viewpoint.distanceInChunks() + 1) * (2 * viewpoint.distanceInChunks() + 1)).sum();
+        LongSet visited = new LongOpenHashSet(columnsInRange);
         for (Viewpoint viewpoint : viewpoints) {
             ChunkPos centre = viewpoint.centre();
             int distance = viewpoint.distanceInChunks();

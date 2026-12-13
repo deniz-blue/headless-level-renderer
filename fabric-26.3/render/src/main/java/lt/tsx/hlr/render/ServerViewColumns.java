@@ -36,6 +36,7 @@ public final class ServerViewColumns {
     private final Long2ObjectMap<LevelChunk> copiedFromMemory = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<CompletableFuture<SavedColumn>> reads = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<DetachedColumn> detached = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectMap<List<Entity>> entitiesOfDetached = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<CompletableFuture<List<CompoundTag>>> entityReads = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<List<Entity>> savedEntitiesOfChunksInMemory = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<LevelChunk> emptyChunks = new Long2ObjectOpenHashMap<>();
@@ -71,6 +72,7 @@ public final class ServerViewColumns {
             if (!finishReadingUnloadedEntities(column)) return false;
             reads.remove(key);
             detached.remove(key);
+            entitiesOfDetached.remove(key);
             copiedFromMemory.put(key, loaded);
             copies.copyColumn(SectionLight.of(level.getLightEngine()), loaded);
             return true;
@@ -83,6 +85,8 @@ public final class ServerViewColumns {
         copiedFromMemory.remove(key);
         DetachedColumn saved = detach(read, column);
         detached.put(key, saved);
+        if (saved.entities().isEmpty()) entitiesOfDetached.remove(key);
+        else entitiesOfDetached.put(key, saved.entities());
         if (saved.chunk() == null) copies.forgetColumn(column.x(), column.z());
         else copies.copyColumn(saved.light(), saved.chunk());
         return true;
@@ -101,7 +105,7 @@ public final class ServerViewColumns {
 
     List<Entity> entities(AABB area) {
         List<Entity> entities = new ArrayList<>(level.getEntities((Entity) null, area, entity -> !(entity instanceof EnderDragonPart)));
-        detached.long2ObjectEntrySet().forEach(column -> addSavedEntities(entities, column.getLongKey(), column.getValue().entities(), area));
+        entitiesOfDetached.long2ObjectEntrySet().forEach(column -> addSavedEntities(entities, column.getLongKey(), column.getValue(), area));
         savedEntitiesOfChunksInMemory.long2ObjectEntrySet().forEach(column -> addSavedEntities(entities, column.getLongKey(), column.getValue(), area));
         return entities;
     }
@@ -113,7 +117,7 @@ public final class ServerViewColumns {
     }
 
     void forgetColumnsExcept(LongPredicate needed) {
-        for (Long2ObjectMap<?> columns : List.of(copiedFromMemory, reads, detached, entityReads, savedEntitiesOfChunksInMemory, emptyChunks)) {
+        for (Long2ObjectMap<?> columns : List.of(copiedFromMemory, reads, detached, entitiesOfDetached, entityReads, savedEntitiesOfChunksInMemory, emptyChunks)) {
             columns.keySet().removeIf((long column) -> !needed.test(column));
         }
     }

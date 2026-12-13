@@ -72,16 +72,26 @@ final class SectionMeshes {
     }
 
     void forgetColumnsExcept(Predicate<Long> needed) {
-        for (long column : meshedColumns) if (!needed.test(column)) forgetColumn(column);
+        LongSet unneeded = new LongOpenHashSet();
+        for (long column : meshedColumns) if (!needed.test(column)) unneeded.add(column);
+        forgetColumns(unneeded);
     }
 
     void forgetColumn(long column) {
-        if (!meshedColumns.remove(column)) return;
-        pending.removeIf((long section) -> columnOf(section) == column);
-        outOfSight.removeIf((long section) -> columnOf(section) == column);
-        unfinished.keySet().removeIf(section -> columnOf(section) == column);
-        for (int y = copies.minSection(); y <= copies.maxSection(); y++) {
-            meshed.add(MeshedSection.empty(SectionPos.of(ChunkPos.getX(column), y, ChunkPos.getZ(column)), NEXT_VERSION.incrementAndGet()));
+        forgetColumns(LongSet.of(column));
+    }
+
+    private void forgetColumns(LongSet columns) {
+        LongSet forgotten = new LongOpenHashSet();
+        for (long column : columns) if (meshedColumns.remove(column)) forgotten.add(column);
+        if (forgotten.isEmpty()) return;
+        pending.removeIf((long section) -> forgotten.contains(columnOf(section)));
+        outOfSight.removeIf((long section) -> forgotten.contains(columnOf(section)));
+        unfinished.keySet().removeIf(section -> forgotten.contains(columnOf(section)));
+        for (long column : forgotten) {
+            for (int y = copies.minSection(); y <= copies.maxSection(); y++) {
+                meshed.add(MeshedSection.empty(SectionPos.of(ChunkPos.getX(column), y, ChunkPos.getZ(column)), NEXT_VERSION.incrementAndGet()));
+            }
         }
         scheduleUpload();
     }

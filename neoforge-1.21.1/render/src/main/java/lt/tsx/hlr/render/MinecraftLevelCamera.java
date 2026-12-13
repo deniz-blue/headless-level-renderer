@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.longs.LongList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -177,7 +177,7 @@ public final class MinecraftLevelCamera implements LevelCamera {
         counters.gameTicked(nanos, cpuNanos);
     }
 
-    void tick(LongSet awaitedColumns) {
+    void tick(LongList awaitedColumns) {
         if (stream != null) {
             CameraPose pose = this.pose;
             lighting = LevelLighting.of(level, options.brightness());
