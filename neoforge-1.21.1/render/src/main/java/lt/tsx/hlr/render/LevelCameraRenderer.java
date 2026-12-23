@@ -36,6 +36,7 @@ import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.particle.ParticleRenderType;
 import java.util.function.Predicate;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
@@ -229,7 +230,10 @@ public final class LevelCameraRenderer implements AutoCloseable {
         Matrix4f fromTessellationCamera = new Matrix4f(modelView).translate(
             (float) (entitiesTessellatedFrom.x - eye.x), (float) (entitiesTessellatedFrom.y - eye.y), (float) (entitiesTessellatedFrom.z - eye.z)
         );
+        OverlayTexture overlay = Minecraft.getInstance().gameRenderer.overlayTexture();
         entityBuffers.forEach((type, buffer) -> {
+            // MC-236100: entity_smooth_cutout reads the overlay texture but never binds it, so the game draws crystal beams black on some GPUs.
+            overlay.setupOverlayColor();
             type.setupRenderState();
             ShaderInstance shader = RenderSystem.getShader();
             useUnchangedLightmap(shader);
@@ -237,6 +241,7 @@ public final class LevelCameraRenderer implements AutoCloseable {
             buffer.drawWithShader(fromTessellationCamera, projection, shader);
             type.clearRenderState();
         });
+        overlay.teardownOverlayColor();
         VertexBuffer.unbind();
     }
 
