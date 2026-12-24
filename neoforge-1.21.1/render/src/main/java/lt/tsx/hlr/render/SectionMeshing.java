@@ -39,6 +39,14 @@ final class SectionMeshing {
         return null;
     }
 
+    static void closeFreePacks() {
+        SectionBufferBuilderPack pack;
+        while ((pack = FREE_PACKS.poll()) != null) {
+            pack.close();
+            PACKS_MADE.decrementAndGet();
+        }
+    }
+
     static void returnPack(SectionBufferBuilderPack pack) {
         pack.clearAll();
         FREE_PACKS.add(pack);

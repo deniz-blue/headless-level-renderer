@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import lt.tsx.hlr.api.CameraPose;
 import lt.tsx.hlr.api.Image;
 import lt.tsx.hlr.render.HeadlessLevelRenderer;
+import lt.tsx.hlr.render.LevelViews;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -77,6 +78,39 @@ public final class LevelPictureGameTests {
         helper.startSequence()
             .thenExecute(() -> picture.set(GameTestSupport.pictureOf(level, pose, 96, 54)))
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, picture.get(), "picture of a changing block"))
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, batch = "released_models", timeoutTicks = 1200)
+    public static void pictureAfterReleasingModelsAndTexturesIsTheSame(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos middle = helper.absolutePos(new BlockPos(4, GameTestSupport.FLOOR_LAYER + 1, 4));
+        CameraPose pose = new CameraPose(middle.getX() + 0.5, middle.getY() + 4, middle.getZ() + 0.5, 0.0F, 90.0F);
+        AtomicReference<CompletableFuture<Image>> before = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Image>> after = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> {
+                level.setDayTime(GameTestSupport.NOON);
+                for (int x = -2; x <= 2; x++) {
+                    level.setBlockAndUpdate(middle.offset(x, 0, -1), Blocks.OAK_FENCE.defaultBlockState());
+                    level.setBlockAndUpdate(middle.offset(x, 0, 1), Blocks.GLASS_PANE.defaultBlockState());
+                    level.setBlockAndUpdate(middle.offset(x, 0, 0), Blocks.REDSTONE_WIRE.defaultBlockState());
+                }
+                level.setBlockAndUpdate(middle.offset(0, 0, 2), Blocks.CHEST.defaultBlockState());
+            })
+            .thenIdle(5)
+            .thenExecute(() -> before.set(GameTestSupport.pictureOf(level, pose, 160, 90)))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, before.get(), "picture before the release"))
+            .thenExecute(() -> {
+                LevelViews.closeServerViews();
+                helper.assertTrue(LevelViews.releaseUnusedModelsAndTextures(), "the models and textures were not released");
+                level.setDayTime(GameTestSupport.NOON);
+                after.set(GameTestSupport.pictureOf(level, pose, 160, 90));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, after.get(), "picture after the release"))
+            .thenExecute(() -> helper.assertTrue(
+                Arrays.equals(before.get().join().rgba(), after.get().join().rgba()), "the picture changed after loading the models and textures again"
+            ))
             .thenSucceed();
     }
 

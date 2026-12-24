@@ -242,7 +242,7 @@ public final class MinecraftLevelCamera implements LevelCamera {
         long start = System.nanoTime();
         long startCpu = THREADS.getCurrentThreadCpuTime();
         try {
-            if (closed || !LevelViews.serverRenderThreadStarted()) return;
+            if (closed || !LevelViews.serverRenderThreadReady()) return;
             float partialTick = Math.min(1.0F, (start - lastServerTickEndNanos) / (float) server.tickRateManager().nanosecondsPerTick());
             view.columns().readLevel(() -> offerStreamEntities(tessellateServerEntities(pose, partialTick)));
         } catch (RuntimeException e) {

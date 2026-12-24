@@ -45,6 +45,10 @@ public final class CreateClientOnServer {
         });
     }
 
+    public static void forgetCachedBuffers() {
+        SuperByteBufferCache.getInstance().invalidate();
+    }
+
     public static boolean isSettingUp() {
         return settingUp;
     }

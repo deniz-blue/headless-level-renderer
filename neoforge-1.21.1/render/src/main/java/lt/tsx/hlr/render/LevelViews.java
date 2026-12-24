@@ -23,7 +23,9 @@ public final class LevelViews {
     private static final List<MinecraftLevelView> OPEN = new CopyOnWriteArrayList<>();
     private static final int CLIENT_LOOPS_PER_FRAME = 4;
     private static final int UNLIMITED_FRAMES_PER_SECOND = 260;
+    private static final long UNUSED_NANOS_BEFORE_RELEASING_MODELS = Long.getLong("hlr.releaseAfterSeconds", 300) * 1_000_000_000L;
     private static HeadlessClient serverRenderThread;
+    private static long lastServerViewNanos;
     private static int clientStreams;
     private static boolean clientLoopFollowsStreams;
     private static boolean clientViewsTicking;
@@ -40,10 +42,31 @@ public final class LevelViews {
     public static void tickServerViews() {
         MinecraftLevelCamera.serverTicked();
         if (serverRenderThread == null) return;
-        serverRenderThread.startFailure().ifPresent(failure -> OPEN.forEach(view -> view.fail(failure)));
-        if (!serverRenderThread.isStarted()) return;
+        serverRenderThread.loadFailure().ifPresent(failure -> OPEN.forEach(view -> view.fail(failure)));
+        loadOrReleaseModelsAndTextures();
+        if (!serverRenderThread.isReady()) return;
         for (MinecraftLevelView view : OPEN) if (view.level() instanceof ServerLevel) tick(view);
         PictureViews.closeUnused();
+    }
+
+    private static void loadOrReleaseModelsAndTextures() {
+        if (hasOpenServerViews()) {
+            lastServerViewNanos = System.nanoTime();
+            serverRenderThread.loadModelsAndTexturesIfReleased();
+        } else if (UNUSED_NANOS_BEFORE_RELEASING_MODELS > 0 && System.nanoTime() - lastServerViewNanos > UNUSED_NANOS_BEFORE_RELEASING_MODELS) {
+            releaseUnusedModelsAndTextures();
+        }
+    }
+
+    public static boolean releaseUnusedModelsAndTextures() {
+        if (serverRenderThread == null || !serverRenderThread.isReady() || hasOpenServerViews()) return false;
+        serverRenderThread.releaseModelsAndTextures();
+        SectionMeshing.closeFreePacks();
+        return true;
+    }
+
+    private static boolean hasOpenServerViews() {
+        return OPEN.stream().anyMatch(view -> view.level() instanceof ServerLevel && !view.isClosed());
     }
 
     public static void closeServerViews() {
@@ -59,8 +82,8 @@ public final class LevelViews {
         CompletableFuture.runAsync(task, serverRenderThread).join();
     }
 
-    static boolean serverRenderThreadStarted() {
-        return serverRenderThread != null && serverRenderThread.isStarted();
+    static boolean serverRenderThreadReady() {
+        return serverRenderThread != null && serverRenderThread.isReady();
     }
 
     private static void tickClientViews() {
@@ -135,7 +158,10 @@ public final class LevelViews {
     }
 
     private static synchronized HeadlessClient serverRenderThread(ServerLevel level) {
-        if (serverRenderThread == null) serverRenderThread = HeadlessClient.start(level.getServer().getServerDirectory(), level.getServer().getSessionService(), level.getServer().getProxy());
+        if (serverRenderThread == null) {
+            serverRenderThread = HeadlessClient.start(level.getServer().getServerDirectory(), level.getServer().getSessionService(), level.getServer().getProxy());
+            lastServerViewNanos = System.nanoTime();
+        }
         return serverRenderThread;
     }
 }
