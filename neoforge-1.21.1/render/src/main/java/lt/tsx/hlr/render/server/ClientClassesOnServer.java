@@ -2,6 +2,7 @@ package lt.tsx.hlr.render.server;
 
 import cpw.mods.modlauncher.Launcher;
 import cpw.mods.modlauncher.serviceapi.ILaunchPluginService;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Set;
 import net.neoforged.api.distmarker.Dist;
@@ -11,9 +12,15 @@ import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 public final class ClientClassesOnServer implements IMixinConfigPlugin {
+    public static boolean areInstalled() {
+        // NeoForge's server jar carries some client classes of its own, so the one looked for is one it lacks.
+        return Files.exists(FMLLoader.getLoadingModList().getModFileById("minecraft").getFile()
+            .findResource("net", "minecraft", "client", "renderer", "blockentity", "BlockEntityRenderDispatcher.class"));
+    }
+
     @Override
     public void onLoad(String mixinPackage) {
-        if (FMLLoader.getDist() != Dist.DEDICATED_SERVER) return;
+        if (FMLLoader.getDist() != Dist.DEDICATED_SERVER || !areInstalled()) return;
         ILaunchPluginService distCleaner = Launcher.INSTANCE.environment().findLaunchPlugin("runtimedistcleaner")
             .orElseThrow(() -> new IllegalStateException("FML has no runtimedistcleaner launch plugin"));
         try {
@@ -30,7 +37,7 @@ public final class ClientClassesOnServer implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        return true;
+        return areInstalled();
     }
 
     @Override

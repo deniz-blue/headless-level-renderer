@@ -3,6 +3,7 @@ package lt.tsx.hlr.companion;
 import java.util.concurrent.atomic.AtomicReference;
 import lt.tsx.hlr.api.ViewableLevels;
 import lt.tsx.hlr.companion.http.CompanionEndpoint;
+import lt.tsx.hlr.render.server.ClientClassesOnServer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
@@ -15,6 +16,7 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 @Mod(value = CompanionMod.MOD_ID, dist = Dist.DEDICATED_SERVER)
 public final class CompanionServer {
     public CompanionServer() {
+        if (!ClientClassesOnServer.areInstalled()) return;
         AtomicReference<CompanionEndpoint> endpoint = new AtomicReference<>();
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> {
             MinecraftServer server = event.getServer();

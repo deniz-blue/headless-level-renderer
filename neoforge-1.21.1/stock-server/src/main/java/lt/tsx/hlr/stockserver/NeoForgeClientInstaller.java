@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import lt.tsx.hlr.install.HttpDownloads;
 import lt.tsx.hlr.install.Installer;
 import lt.tsx.hlr.install.RemoteFile;
@@ -13,6 +14,7 @@ import net.neoforged.fml.loading.VersionInfo;
 
 final class NeoForgeClientInstaller {
     private static final String MAVEN = "https://maven.neoforged.net/releases/net/neoforged/neoforge/";
+    private static final int INSTALLER_MINUTES = 10;
 
     record ClientJars(Path minecraft, Path resources) {
     }
@@ -45,7 +47,11 @@ final class NeoForgeClientInstaller {
         Process process = new ProcessBuilder(java.toString(), "-jar", installer.toString(), "--install-client", folder.toString())
             .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {
-            if (process.waitFor() != 0) throw new IOException("the NeoForge installer failed, see " + log);
+            if (!process.waitFor(INSTALLER_MINUTES, TimeUnit.MINUTES)) {
+                process.destroyForcibly();
+                throw new IOException("the NeoForge installer was still running after " + INSTALLER_MINUTES + " minutes, see " + log);
+            }
+            if (process.exitValue() != 0) throw new IOException("the NeoForge installer failed, see " + log);
         } catch (InterruptedException e) {
             process.destroy();
             Thread.currentThread().interrupt();

@@ -39,6 +39,7 @@ record ClientRuntimeFiles(Path libraryDirectory, Path drawingLibraries) {
 
     private static void build(Path cache, Path serverLibraryDirectory, VersionInfo versions, MavenCoordinate neoForgeServer, Path neoForgeServerWithClient, Path drawingLibraries) throws IOException {
         Path work = cache.resolve("download");
+        if (Files.exists(work)) deleteTree(work);
         Path serverMinecraft = serverLibraryDirectory.resolve(new MavenCoordinate("net.minecraft", "server", "", "srg", versions.mcAndNeoFormVersion()).toRelativeRepositoryPath());
         List<Path> libraries = DrawingClasspath.fetchLibraries(Installer.mojang(work), versions.mcVersion()).classpath();
         NeoForgeClientInstaller.ClientJars client = NeoForgeClientInstaller.install(work, versions);

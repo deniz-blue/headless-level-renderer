@@ -38,8 +38,8 @@ public final class ClientClassesLocator implements IModFileCandidateLocator, IDe
             serverLibraryDirectory = System.getProperty(LIBRARY_DIRECTORY);
             System.setProperty(LIBRARY_DIRECTORY, files.libraryDirectory().toString());
             LOGGER.info("Minecraft client classes ready in {} in {} ms", cache, (System.nanoTime() - start) / 1_000_000);
-        } catch (IOException e) {
-            LOGGER.error("Could not fetch the Minecraft client classes into {}; pictures will fail", cache, e);
+        } catch (IOException | RuntimeException e) {
+            LOGGER.error("Could not fetch the Minecraft client classes into {}; the server starts without pictures and tries again at the next start", cache, e);
         }
     }
 
