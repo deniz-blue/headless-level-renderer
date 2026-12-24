@@ -14,11 +14,13 @@ import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongList;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import net.minecraft.client.Minecraft;
@@ -28,6 +30,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -44,8 +47,9 @@ import org.slf4j.Logger;
 
 record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final Set<EntityType<?>> FAILED_ENTITY_TYPES = ConcurrentHashMap.newKeySet();
-    private static final Set<BlockEntityType<?>> FAILED_BLOCK_ENTITY_TYPES = ConcurrentHashMap.newKeySet();
+    private static final Set<Entity> FAILED_ENTITIES = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Set<BlockEntity> FAILED_BLOCK_ENTITIES = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Set<ResourceLocation> LOGGED_FAILING_TYPES = ConcurrentHashMap.newKeySet();
     private static final Queue<RenderCall> TEXTURE_UPLOADS = new ConcurrentLinkedQueue<>();
 
     record Mesh(RenderType type, MeshData data, ByteBufferBuilder memory) {
@@ -57,9 +61,11 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         net.minecraft.client.Camera entityCamera = minecraft.getEntityRenderDispatcher().camera;
         Entity crosshairEntity = minecraft.getEntityRenderDispatcher().crosshairPickEntity;
         net.minecraft.client.Camera blockEntityCamera = minecraft.getBlockEntityRenderDispatcher().camera;
-        try {
+        try (ServerViewClient client = new ServerViewClient(columns.level())) {
             while (true) {
-                EntityMeshes meshes = LevelViewDrawing.callWithEntityLight(FaceShading.of(columns.level()), () -> tessellateSkippingFailedTypes(columns, camera, width, height, options, partialTick, plots));
+                EntityMeshes meshes = LevelViewDrawing.callWithEntityLight(
+                    FaceShading.of(columns.level()), () -> tessellateUnlessSomethingFails(columns, camera, width, height, options, partialTick, plots, client)
+                );
                 if (meshes != null) return meshes;
             }
         } finally {
@@ -94,15 +100,16 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         if (!calls.isEmpty()) TEXTURE_UPLOADS.add(() -> calls.forEach(RenderCall::execute));
     }
 
-    private static EntityMeshes tessellateSkippingFailedTypes(
-        ViewColumns viewColumns, CameraPose camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots
+    private static @Nullable EntityMeshes tessellateUnlessSomethingFails(
+        ViewColumns viewColumns, CameraPose camera, int width, int height, LevelViewOptions options, float partialTick, SubLevelPlots plots,
+        ServerViewClient client
     ) {
         Level level = viewColumns.level();
         Minecraft minecraft = Minecraft.getInstance();
         EntityRenderDispatcher entityRenderers = minecraft.getEntityRenderDispatcher();
         BlockEntityRenderDispatcher blockEntityRenderers = minecraft.getBlockEntityRenderDispatcher();
         Vec3 eye = new Vec3(camera.x(), camera.y(), camera.z());
-        DispatcherCamera dispatcherCamera = new DispatcherCamera(level, new PosedMinecraftCamera(camera), plots, entityRenderers, blockEntityRenderers);
+        DispatcherCamera dispatcherCamera = new DispatcherCamera(level, new PosedMinecraftCamera(camera), plots, entityRenderers, blockEntityRenderers, client);
         Frustum frustum = LevelCameraRenderer.frustum(camera, options, width, height);
         // Mods' renderers cull against the level renderer's frustum, which only LevelRenderer.renderLevel sets and noRender skips.
         if (minecraft.levelRenderer != null) minecraft.levelRenderer.cullingFrustum = frustum;
@@ -114,9 +121,10 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
             (centre.x - distance) * 16, level.getMinBuildHeight(), (centre.z - distance) * 16,
             (centre.x + distance + 1) * 16, level.getMaxBuildHeight(), (centre.z + distance + 1) * 16
         );
+        boolean somethingFailed = false;
         for (Entity found : viewColumns.entities(area)) {
             Entity entity = found instanceof ServerPlayer player ? ServerViewPlayer.copyOf(player) : found;
-            if (FAILED_ENTITY_TYPES.contains(entity.getType()) || entityRenderers.getRenderer(entity) == null) continue;
+            if (FAILED_ENTITIES.contains(found) || entityRenderers.getRenderer(entity) == null) continue;
             if (entity.getBoundingBox().contains(eye)) continue;
             try {
                 BlockPos origin = entity.blockPosition();
@@ -133,11 +141,13 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
                 pose.mulPose(plots.cameraRelative(eye, origin));
                 entityRenderers.render(entity, x, y, z, yaw, partialTick, pose, buffers, entityRenderers.getPackedLightCoords(entity, partialTick));
                 pose.popPose();
-            } catch (RuntimeException e) {
-                FAILED_ENTITY_TYPES.add(entity.getType());
-                LOGGER.error("Drawing {} failed; level views skip {} from now on", entity, EntityType.getKey(entity.getType()), e);
+            } catch (RuntimeException | LinkageError e) {
+                FAILED_ENTITIES.add(found);
+                logFirstFailure(EntityType.getKey(entity.getType()), entity, e);
+                somethingFailed = true;
                 buffers.discard();
-                return null;
+                buffers = new MeshCollector();
+                pose = new PoseStack();
             }
         }
         LongList columns = new LongArrayList();
@@ -149,7 +159,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
             LevelChunk chunk = viewColumns.chunk(ChunkPos.getX(column), ChunkPos.getZ(column));
             if (chunk == null) continue;
             for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
-                if (FAILED_BLOCK_ENTITY_TYPES.contains(blockEntity.getType())) continue;
+                if (FAILED_BLOCK_ENTITIES.contains(blockEntity)) continue;
                 var renderer = blockEntityRenderers.getRenderer(blockEntity);
                 if (renderer == null) continue;
                 BlockPos pos = blockEntity.getBlockPos();
@@ -160,15 +170,27 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
                     pose.mulPose(plots.cameraRelative(eye, pos));
                     blockEntityRenderers.render(blockEntity, partialTick, pose, buffers);
                     pose.popPose();
-                } catch (RuntimeException e) {
-                    FAILED_BLOCK_ENTITY_TYPES.add(blockEntity.getType());
-                    LOGGER.error("Drawing {} at {} failed; level views skip {} from now on", blockEntity.getType(), pos, BlockEntityType.getKey(blockEntity.getType()), e);
+                } catch (RuntimeException | LinkageError e) {
+                    FAILED_BLOCK_ENTITIES.add(blockEntity);
+                    logFirstFailure(BlockEntityType.getKey(blockEntity.getType()), blockEntity.getBlockState() + " at " + pos, e);
+                    somethingFailed = true;
                     buffers.discard();
-                    return null;
+                    buffers = new MeshCollector();
+                    pose = new PoseStack();
                 }
             }
         }
+        if (somethingFailed) {
+            buffers.discard();
+            return null;
+        }
         return new EntityMeshes(eye, buffers.build());
+    }
+
+    private static void logFirstFailure(@Nullable ResourceLocation type, Object drawn, Throwable failure) {
+        if (type != null && LOGGED_FAILING_TYPES.add(type)) {
+            LOGGER.error("Drawing {} failed; level views leave it out from now on, and do not log further {} that fail", drawn, type, failure);
+        }
     }
 
     private static final class DispatcherCamera {
@@ -178,14 +200,19 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
         private final SubLevelPlots plots;
         private final EntityRenderDispatcher entityRenderers;
         private final BlockEntityRenderDispatcher blockEntityRenderers;
+        private final ServerViewClient client;
         private @Nullable Object preparedFor;
 
-        DispatcherCamera(Level level, PosedMinecraftCamera worldView, SubLevelPlots plots, EntityRenderDispatcher entityRenderers, BlockEntityRenderDispatcher blockEntityRenderers) {
+        DispatcherCamera(
+            Level level, PosedMinecraftCamera worldView, SubLevelPlots plots, EntityRenderDispatcher entityRenderers,
+            BlockEntityRenderDispatcher blockEntityRenderers, ServerViewClient client
+        ) {
             this.level = level;
             this.worldView = worldView;
             this.plots = plots;
             this.entityRenderers = entityRenderers;
             this.blockEntityRenderers = blockEntityRenderers;
+            this.client = client;
         }
 
         void prepareFor(BlockPos pos) {
@@ -196,6 +223,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
             PosedMinecraftCamera view = plots.viewFrom(pos, worldView);
             entityRenderers.prepare(level, view, null);
             blockEntityRenderers.prepare(level, view, null);
+            client.lookFrom(view);
         }
     }
 

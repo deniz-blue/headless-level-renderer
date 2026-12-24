@@ -6,16 +6,18 @@
   "compatibilityLevel": "JAVA_21",
   "server": [
     "AnimationTickHolderMixin",
-    "BeltRendererMixin",
+    "BogeyStyleMixin",
     "ClientModLoaderMixin",
     "CopycatsBlockModelsMixin",
+    "CreateDecoSpriteShiftsMixin",
     "CreateRegistrateMixin",
     "CTSpriteShifterMixin",
     "KineticDebuggerMixin",
     "RegistrateClientRegistrationsMixin",
     "RegistrateEntityRenderersMixin",
     "SafeBlockEntityRendererMixin",
-    "SpriteShifterMixin"
+    "SpriteShifterMixin",
+    "SuperByteBufferCacheMixin"
   ],
   "injectors": {
     "defaultRequire": 1

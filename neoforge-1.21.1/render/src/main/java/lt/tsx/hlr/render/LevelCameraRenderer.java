@@ -18,6 +18,8 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
+import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.math.Axis;
 import java.util.ArrayList;
@@ -25,6 +27,8 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
@@ -52,6 +56,8 @@ import org.joml.Matrix4fStack;
 import org.joml.Quaternionf;
 
 public final class LevelCameraRenderer implements AutoCloseable {
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final Set<String> TYPES_THAT_CANNOT_BE_SET_UP = ConcurrentHashMap.newKeySet();
     private static final float NEAR_PLANE = 0.05F;
     private static @Nullable TextureTarget drawingInto;
     private static final String SHADE_BY_WORLD_DIRECTION = "SableEnableNormalLighting";
@@ -234,7 +240,7 @@ public final class LevelCameraRenderer implements AutoCloseable {
         entityBuffers.forEach((type, buffer) -> {
             // MC-236100: entity_smooth_cutout reads the overlay texture but never binds it, so the game draws crystal beams black on some GPUs.
             overlay.setupOverlayColor();
-            type.setupRenderState();
+            if (!setUp(type)) return;
             ShaderInstance shader = RenderSystem.getShader();
             useUnchangedLightmap(shader);
             buffer.bind();
@@ -243,6 +249,20 @@ public final class LevelCameraRenderer implements AutoCloseable {
         });
         overlay.teardownOverlayColor();
         VertexBuffer.unbind();
+    }
+
+    // A mod's render type can need a client subsystem that never starts on a server, as Veil's shaders do.
+    private static boolean setUp(RenderType type) {
+        if (TYPES_THAT_CANNOT_BE_SET_UP.contains(type.toString())) return false;
+        try {
+            type.setupRenderState();
+            return true;
+        } catch (RuntimeException | LinkageError e) {
+            TYPES_THAT_CANNOT_BE_SET_UP.add(type.toString());
+            LOGGER.error("Setting up {} failed; level views leave out what it draws from now on", type, e);
+            type.clearRenderState();
+            return false;
+        }
     }
 
     private static void drawParticles(ViewParticles particles, CameraPose camera, Frustum frustum, Matrix4f modelView, Predicate<ParticleRenderType> types) {

@@ -154,11 +154,13 @@ public final class HeadlessClient implements Executor {
         minecraft.textureManager = new TextureManager(resources);
         minecraft.skinManager = new SkinManager(minecraft.textureManager, gameDirectory.resolve("assets").resolve("skins"), sessionService, this);
         NamedRenderTypeManager.init();
+        collectClientExtensions();
         ClientExtensionsManager.init();
         DimensionSpecialEffectsManager.init();
         minecraft.fontManager = new FontManager(minecraft.textureManager);
         minecraft.font = minecraft.fontManager.createFont();
         BlockColors blockColors = BlockColors.createDefault();
+        minecraft.blockColors = blockColors;
         minecraft.itemColors = ItemColors.createDefault(blockColors);
         minecraft.modelManager = new ModelManager(minecraft.textureManager, blockColors, minecraft.options.mipmapLevels().get());
         minecraft.entityModels = new EntityModelSet();
@@ -183,6 +185,16 @@ public final class HeadlessClient implements Executor {
         minecraft.particleEngine = particleEngine;
         minecraft.gameRenderer = new GameRenderer(minecraft, null, resources, null);
         minecraft.gameRenderer.reloadShaders(resources);
+    }
+
+    // NeoForge asks items, blocks and fluids for their client extensions while registering them, and only on a client.
+    @SuppressWarnings("removal")
+    private static void collectClientExtensions() {
+        try {
+            ClientExtensionsManager.earlyInit();
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.error("Collecting client extensions failed; level views draw some items and fluids without them", e);
+        }
     }
 
     private void reload(ResourceManager resources, PreparableReloadListener... listeners) {

@@ -33,6 +33,39 @@ public final class LevelPictureGameTests {
     }
 
     @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
+    public static void levelPictureLeavesOutOnlyWhatFailsToDraw(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos healthy = helper.absolutePos(new BlockPos(4, GameTestSupport.FLOOR_LAYER + 1, 4));
+        BlockPos throwing = healthy.offset(1, 0, 0);
+        BlockPos unshadable = healthy.offset(-1, 0, 0);
+        CameraPose pose = new CameraPose(healthy.getX() + 0.5, healthy.getY() + 3.0, healthy.getZ() + 0.5, 0.0F, 90.0F);
+        AtomicReference<CompletableFuture<Image>> healthyOnly = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Image>> allThree = new AtomicReference<>();
+        AtomicReference<Runnable> restore = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> {
+                level.setDayTime(GameTestSupport.NOON);
+                level.setBlockAndUpdate(healthy, Blocks.CHEST.defaultBlockState());
+                healthyOnly.set(GameTestSupport.pictureOf(level, pose, 96, 54));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, healthyOnly.get(), "picture of one chest"))
+            .thenExecute(() -> {
+                restore.set(FailingChestRenderer.install(throwing, unshadable));
+                level.setBlockAndUpdate(throwing, Blocks.CHEST.defaultBlockState());
+                level.setBlockAndUpdate(unshadable, Blocks.CHEST.defaultBlockState());
+                allThree.set(GameTestSupport.pictureOf(level, pose, 96, 54));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, allThree.get(), "picture with two chests that fail to draw"))
+            .thenExecute(() -> {
+                restore.get().run();
+                helper.assertTrue(
+                    Arrays.equals(healthyOnly.get().join().rgba(), allThree.get().join().rgba()), "a chest that fails to draw changes more than itself"
+                );
+            })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
     public static void levelPictureShowsFishingLine(GameTestHelper helper) {
         ServerPlayer angler = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.nameUUIDFromBytes(new byte[] {8}), "gt_fishing"));
         angler.setPos(GameTestSupport.onFloor(helper, 1.5, 1.5));

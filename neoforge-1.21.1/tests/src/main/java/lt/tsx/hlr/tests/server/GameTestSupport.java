@@ -3,15 +3,21 @@ package lt.tsx.hlr.tests.server;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import lt.tsx.hlr.api.CameraPose;
 import lt.tsx.hlr.api.Image;
 import lt.tsx.hlr.api.LevelView;
 import lt.tsx.hlr.api.RenderedFrame;
 import lt.tsx.hlr.render.LevelViews;
 import lt.tsx.hlr.render.PictureViews;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayer;
 
@@ -48,6 +54,15 @@ final class GameTestSupport {
         return view.createCamera(pose, width, height).render()
             .whenComplete((frame, failure) -> view.close())
             .thenApply(RenderedFrame::pixels);
+    }
+
+    static void load(ServerLevel level, BlockPos pos, Consumer<CompoundTag> change) {
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        CompoundTag saved = blockEntity.saveWithFullMetadata(level.registryAccess());
+        change.accept(saved);
+        blockEntity.loadWithComponents(saved, level.registryAccess());
+        BlockState state = level.getBlockState(pos);
+        level.sendBlockUpdated(pos, state, state, Block.UPDATE_ALL);
     }
 
     static void assertFinished(GameTestHelper helper, CompletableFuture<?> work, String what) {

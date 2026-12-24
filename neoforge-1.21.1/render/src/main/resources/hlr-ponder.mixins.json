@@ -5,7 +5,14 @@
   "plugin": "lt.tsx.hlr.render.server.ClientClassesOnServer",
   "compatibilityLevel": "JAVA_17",
   "server": [
+    "accessor.TimerAccessor",
     "client.accessor.BufferBuilderAccessor",
-    "client.accessor.ParticleEngineAccessor"
+    "client.accessor.ClientPacketListenerAccessor",
+    "client.accessor.GameRendererAccessor",
+    "client.accessor.ItemRendererAccessor",
+    "client.accessor.ParticleEngineAccessor",
+    "client.accessor.RenderSystemAccessor",
+    "client.accessor.RenderTypeAccessor",
+    "client.accessor.ScreenAccessor"
   ]
 }

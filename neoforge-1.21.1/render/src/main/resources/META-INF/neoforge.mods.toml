@@ -34,3 +34,11 @@ requiredMods = ["create"]
 [[mixins]]
 config = "hlr-flywheel.mixins.json"
 requiredMods = ["create"]
+
+[[mixins]]
+config = "hlr-bits-n-bobs.mixins.json"
+requiredMods = ["bits_n_bobs"]
+
+[[mixins]]
+config = "hlr-copycats.mixins.json"
+requiredMods = ["copycats"]

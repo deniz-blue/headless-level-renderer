@@ -17,9 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
@@ -32,11 +30,14 @@ public final class CreateGameTests {
     private static final ResourceLocation MECHANICAL_BEARING = ResourceLocation.fromNamespaceAndPath("create", "mechanical_bearing");
     private static final ResourceLocation ITEM_VAULT = ResourceLocation.fromNamespaceAndPath("create", "item_vault");
     private static final ResourceLocation COPYCAT_PANEL = ResourceLocation.fromNamespaceAndPath("create", "copycat_panel");
+    private static final ResourceLocation CREATIVE_FLUID_TANK = ResourceLocation.fromNamespaceAndPath("create", "creative_fluid_tank");
+    private static final ResourceLocation PACKAGE_FROGPORT = ResourceLocation.fromNamespaceAndPath("create", "package_frogport");
     private static final int NETHER_FLOOR_Y = 100;
     private static final int PICTURE_WIDTH = 96;
     private static final int PICTURE_HEIGHT = 54;
     private static final int MINIMUM_RED_PIXELS_OF_TURNED_BLOCK = 50;
     private static final int MINIMUM_RED_PIXELS_OF_COPYCAT = 50;
+    private static final int MINIMUM_RED_PIXELS_OF_LAVA = 50;
 
     private CreateGameTests() {
     }
@@ -124,18 +125,68 @@ public final class CreateGameTests {
             .thenExecute(() -> {
                 level.setDayTime(GameTestSupport.NOON);
                 level.setBlockAndUpdate(pos, state);
-                BlockEntity copycat = level.getBlockEntity(pos);
-                CompoundTag saved = copycat.saveWithFullMetadata(level.registryAccess());
-                saved.put("Material", NbtUtils.writeBlockState(Blocks.RED_CONCRETE.defaultBlockState()));
-                saved.put("Item", new ItemStack(Blocks.RED_CONCRETE).save(level.registryAccess()));
-                copycat.loadWithComponents(saved, level.registryAccess());
-                level.sendBlockUpdated(pos, state, state, Block.UPDATE_ALL);
+                GameTestSupport.load(level, pos, saved -> {
+                    saved.put("Material", NbtUtils.writeBlockState(Blocks.RED_CONCRETE.defaultBlockState()));
+                    saved.put("Item", new ItemStack(Blocks.RED_CONCRETE).save(level.registryAccess()));
+                });
                 picture.set(GameTestSupport.pictureOf(level, pose, PICTURE_WIDTH, PICTURE_HEIGHT));
             })
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, picture.get(), "picture of the copycat"))
             .thenExecute(() -> {
                 int redPixels = redPixels(picture.get().join());
                 helper.assertTrue(redPixels >= MINIMUM_RED_PIXELS_OF_COPYCAT, "the copycat is drawn without its material: " + redPixels + " red pixels");
+            })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
+    public static void levelPictureShowsFluidInTank(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(4, GameTestSupport.FLOOR_LAYER + 1, 4));
+        CameraPose pose = new CameraPose(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() - 1.0, 0.0F, 0.0F);
+        AtomicReference<CompletableFuture<Image>> picture = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> {
+                level.setDayTime(GameTestSupport.NOON);
+                level.setBlockAndUpdate(pos, BuiltInRegistries.BLOCK.get(CREATIVE_FLUID_TANK).defaultBlockState());
+                CompoundTag lava = new CompoundTag();
+                lava.putString("id", "minecraft:lava");
+                lava.putInt("amount", 1000);
+                CompoundTag content = new CompoundTag();
+                content.put("Fluid", lava);
+                GameTestSupport.load(level, pos, saved -> saved.put("TankContent", content));
+                picture.set(GameTestSupport.pictureOf(level, pose, PICTURE_WIDTH, PICTURE_HEIGHT));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, picture.get(), "picture of the tank"))
+            .thenExecute(() -> {
+                int redPixels = redPixels(picture.get().join());
+                helper.assertTrue(redPixels >= MINIMUM_RED_PIXELS_OF_LAVA, "the tank is drawn without its lava: " + redPixels + " red pixels");
+            })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
+    public static void levelPictureShowsAddressedFrogport(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(4, GameTestSupport.FLOOR_LAYER + 1, 4));
+        CameraPose pose = new CameraPose(pos.getX() + 0.5, pos.getY() + 2.0, pos.getZ() + 0.5, 0.0F, 90.0F);
+        AtomicReference<CompletableFuture<Image>> unaddressed = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Image>> addressed = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> {
+                level.setDayTime(GameTestSupport.NOON);
+                level.setBlockAndUpdate(pos, BuiltInRegistries.BLOCK.get(PACKAGE_FROGPORT).defaultBlockState());
+                unaddressed.set(GameTestSupport.pictureOf(level, pose, PICTURE_WIDTH, PICTURE_HEIGHT));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, unaddressed.get(), "picture of the frogport"))
+            .thenExecute(() -> {
+                GameTestSupport.load(level, pos, saved -> saved.putString("AddressFilter", "home"));
+                addressed.set(GameTestSupport.pictureOf(level, pose, PICTURE_WIDTH, PICTURE_HEIGHT));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, addressed.get(), "picture of the addressed frogport"))
+            .thenExecute(() -> {
+                int differing = differingBytes(unaddressed.get().join(), addressed.get().join());
+                helper.assertTrue(differing == 0, "an address changes " + differing + " bytes of the frogport");
             })
             .thenSucceed();
     }

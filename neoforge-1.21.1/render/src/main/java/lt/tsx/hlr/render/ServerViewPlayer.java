@@ -1,10 +1,5 @@
 package lt.tsx.hlr.render;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.Arrays;
-import java.util.List;
-import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.resources.PlayerSkin;
@@ -14,11 +9,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 final class ServerViewPlayer extends AbstractClientPlayer {
-    private static final List<Field> FIELDS_SHARED_WITH_SERVER_PLAYERS = Stream.of(Entity.class, LivingEntity.class, Player.class)
-        .flatMap(type -> Arrays.stream(type.getDeclaredFields()))
-        .filter(field -> !Modifier.isStatic(field.getModifiers()))
-        .peek(field -> field.setAccessible(true))
-        .toList();
+    static final InstanceFields PLAYER_FIELDS = InstanceFields.declaredBy(Entity.class, LivingEntity.class, Player.class);
 
     private ServerPlayer original;
 
@@ -29,13 +20,7 @@ final class ServerViewPlayer extends AbstractClientPlayer {
 
     static ServerViewPlayer copyOf(ServerPlayer player) {
         ServerViewPlayer copy = UnsafeAllocation.withoutConstructor(ServerViewPlayer.class);
-        for (Field field : FIELDS_SHARED_WITH_SERVER_PLAYERS) {
-            try {
-                field.set(copy, field.get(player));
-            } catch (IllegalAccessException e) {
-                throw new IllegalStateException("could not copy " + field + " of " + player, e);
-            }
-        }
+        PLAYER_FIELDS.copy(player, copy);
         copy.original = player;
         copy.deltaMovementOnPreviousTick = player.getDeltaMovement();
         return copy;
