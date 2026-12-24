@@ -1,9 +1,14 @@
 package lt.tsx.hlr.tests.server;
 
 import com.mojang.authlib.GameProfile;
+import java.lang.management.GarbageCollectorMXBean;
+import java.lang.management.ManagementFactory;
+import java.lang.reflect.Field;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import lt.tsx.hlr.api.CameraPose;
 import lt.tsx.hlr.api.Image;
@@ -16,6 +21,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.projectile.FishingHook;
@@ -67,6 +73,52 @@ public final class LevelPictureGameTests {
                 );
             })
             .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, batch = "freed_memory", timeoutTicks = 1200)
+    public static void memoryIsGivenBackOnlyWhileNobodyIsOnline(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> online = onlinePlayers(level);
+        ServerPlayer player = FakePlayerFactory.get(level, new GameProfile(UUID.nameUUIDFromBytes(new byte[] {9}), "gt_online"));
+        CameraPose pose = new CameraPose(helper.absolutePos(BlockPos.ZERO).getX(), helper.absolutePos(BlockPos.ZERO).getY() + 8, helper.absolutePos(BlockPos.ZERO).getZ(), 0.0F, 45.0F);
+        AtomicReference<CompletableFuture<Image>> picture = new AtomicReference<>();
+        AtomicLong collectionsBefore = new AtomicLong();
+        helper.startSequence()
+            .thenExecute(() -> picture.set(GameTestSupport.pictureOf(level, pose, 64, 36)))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, picture.get(), "picture before the release"))
+            .thenExecute(() -> {
+                LevelViews.closeServerViews();
+                collectionsBefore.set(fullCollections());
+                // Create broadcasts to every listed player and a FakePlayer cannot be sent its packets, so the player is listed within one tick.
+                online.add(player);
+                boolean released = LevelViews.releaseUnusedModelsAndTextures();
+                LevelViews.tickServerViews();
+                LevelViews.runOnServerRenderThread(() -> {
+                });
+                online.remove(player);
+                helper.assertTrue(released, "the models and textures were not released");
+                helper.assertTrue(fullCollections() == collectionsBefore.get(), "the server was stopped for a collection while a player was online");
+            })
+            .thenWaitUntil(() -> helper.assertTrue(fullCollections() > collectionsBefore.get(), "the memory was not given back once nobody was online"))
+            .thenSucceed();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ServerPlayer> onlinePlayers(ServerLevel level) {
+        try {
+            Field players = PlayerList.class.getDeclaredField("players");
+            players.setAccessible(true);
+            return (List<ServerPlayer>) players.get(level.getServer().getPlayerList());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static long fullCollections() {
+        return ManagementFactory.getGarbageCollectorMXBeans().stream()
+            .filter(collector -> collector.getName().equals("G1 Old Generation"))
+            .mapToLong(GarbageCollectorMXBean::getCollectionCount)
+            .sum();
     }
 
     @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, batch = "failing_render_thread", timeoutTicks = 600)

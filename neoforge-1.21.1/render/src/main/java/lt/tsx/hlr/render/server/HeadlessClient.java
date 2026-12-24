@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.authlib.minecraft.MinecraftSessionService;
 import com.mojang.logging.LogUtils;
 import lt.tsx.hlr.render.UnsafeAllocation;
-import lt.tsx.hlr.render.FreedMemory;
 import lt.tsx.hlr.render.QuadVertexSharing;
 import lt.tsx.hlr.render.SurfacelessGlContext;
 import lt.tsx.hlr.render.create.CreateClientOnServer;
@@ -270,7 +269,6 @@ public final class HeadlessClient implements Executor {
             atlas.releaseId();
         }
         if (ModList.get().isLoaded("create")) CreateClientOnServer.forgetCachedBuffers();
-        FreedMemory.returnToOperatingSystem();
         LOGGER.info("Released models and textures in {} ms", (System.nanoTime() - start) / 1_000_000);
     }
 

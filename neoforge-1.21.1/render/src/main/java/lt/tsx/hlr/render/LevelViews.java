@@ -16,6 +16,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.slf4j.Logger;
 
 public final class LevelViews {
@@ -29,6 +30,7 @@ public final class LevelViews {
     private static int clientStreams;
     private static boolean clientLoopFollowsStreams;
     private static boolean clientViewsTicking;
+    private static boolean freedMemoryAwaitsReturn;
 
     private LevelViews() {
     }
@@ -44,6 +46,7 @@ public final class LevelViews {
         if (serverRenderThread == null) return;
         serverRenderThread.loadFailure().ifPresent(failure -> OPEN.forEach(view -> view.fail(failure)));
         loadOrReleaseModelsAndTextures();
+        returnFreedMemoryIfNobodyIsOnline();
         if (!serverRenderThread.isReady()) return;
         for (MinecraftLevelView view : OPEN) if (view.level() instanceof ServerLevel) tick(view);
         PictureViews.closeUnused();
@@ -52,6 +55,7 @@ public final class LevelViews {
     private static void loadOrReleaseModelsAndTextures() {
         if (hasOpenServerViews()) {
             lastServerViewNanos = System.nanoTime();
+            freedMemoryAwaitsReturn = false;
             serverRenderThread.loadModelsAndTexturesIfReleased();
         } else if (UNUSED_NANOS_BEFORE_RELEASING_MODELS > 0 && System.nanoTime() - lastServerViewNanos > UNUSED_NANOS_BEFORE_RELEASING_MODELS) {
             releaseUnusedModelsAndTextures();
@@ -62,7 +66,15 @@ public final class LevelViews {
         if (serverRenderThread == null || !serverRenderThread.isReady() || hasOpenServerViews()) return false;
         serverRenderThread.releaseModelsAndTextures();
         SectionMeshing.closeFreePacks();
+        freedMemoryAwaitsReturn = true;
         return true;
+    }
+
+    // Giving memory back takes a full garbage collection, which stops the whole server for most of a second.
+    private static void returnFreedMemoryIfNobodyIsOnline() {
+        if (!freedMemoryAwaitsReturn || ServerLifecycleHooks.getCurrentServer().getPlayerCount() > 0) return;
+        freedMemoryAwaitsReturn = false;
+        serverRenderThread.execute(FreedMemory::returnToOperatingSystem);
     }
 
     private static boolean hasOpenServerViews() {
