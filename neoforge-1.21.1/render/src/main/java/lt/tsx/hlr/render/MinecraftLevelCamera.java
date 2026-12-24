@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.LongPredicate;
 import it.unimi.dsi.fastutil.longs.LongList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
@@ -37,6 +38,8 @@ public final class MinecraftLevelCamera implements LevelCamera {
     );
     private static volatile long lastServerTickEndNanos;
     private static volatile float serverEntitiesPartialTick = 1.0F;
+    private static final long NANOS_PER_SERVER_TICK_FOR_FRAMES = 10_000_000;
+    private static long nanosLeftForFramesThisServerTick;
 
     private final MinecraftLevelView view;
     private final Level level;
@@ -63,9 +66,25 @@ public final class MinecraftLevelCamera implements LevelCamera {
         private final long requestedAt = SectionMeshes.nextVersion();
         private final CompletableFuture<RenderedFrame> frame = new CompletableFuture<>();
         private boolean drawRequested;
+        private volatile @Nullable ServerFrameInput serverInput;
 
         private PendingFrame(CameraPose pose) {
             this.pose = pose;
+        }
+    }
+
+    private static final class ServerFrameInput {
+        private final LevelLighting lighting;
+        private final LevelSky sky;
+        private final ServerViewParticles particles;
+        private final EntityMeshes.Tessellation entities;
+        private boolean particlesReady;
+
+        private ServerFrameInput(LevelLighting lighting, LevelSky sky, ServerViewParticles particles, EntityMeshes.Tessellation entities) {
+            this.lighting = lighting;
+            this.sky = sky;
+            this.particles = particles;
+            this.entities = entities;
         }
     }
 
@@ -156,7 +175,11 @@ public final class MinecraftLevelCamera implements LevelCamera {
             stopStreaming();
         }
         view.remove(this);
-        pendingFrames.forEach(pending -> pending.frame.completeExceptionally(new IllegalStateException(reasonForPendingFrames)));
+        pendingFrames.forEach(pending -> {
+            ServerFrameInput input = pending.serverInput;
+            if (input != null) input.entities.close();
+            pending.frame.completeExceptionally(new IllegalStateException(reasonForPendingFrames));
+        });
         view.renderThread().execute(this::closeOnRenderThread);
     }
 
@@ -183,34 +206,55 @@ public final class MinecraftLevelCamera implements LevelCamera {
             CameraPose pose = this.pose;
             lighting = LevelLighting.of(level, options.brightness());
             sky = LevelSky.of(level, pose, options.distanceInChunks());
-            if (!level.isClientSide()) streamParticles.tick(view.columns(), pose, options.distanceInChunks());
+            if (!level.isClientSide()) spendServerTickTime(nanos -> streamParticles.tickFor(nanos, view.columns(), pose, options.distanceInChunks()));
         }
         for (PendingFrame pending : framesBeingCopiedFor) {
             Viewpoint viewpoint = new Viewpoint(pending.pose, width, height, options, false, true);
             if (view.isReadyFor(viewpoint, pending.requestedAt, awaitedColumns)) requestDraw(pending);
         }
+        if (!level.isClientSide()) prepareServerFrames();
     }
 
     private void requestDraw(PendingFrame pending) {
         pending.drawRequested = true;
         LevelLighting lighting = LevelLighting.of(level, options.brightness());
         LevelSky sky = LevelSky.of(level, pending.pose, options.distanceInChunks());
-        ViewParticles particles;
-        EntityMeshes entities;
         if (level.isClientSide()) {
-            particles = ViewParticles.CLIENT;
-            entities = null;
-        } else {
-            particles = stream != null ? streamParticles : particlesAround(pending.pose);
-            entities = tessellateServerEntities(pending.pose, 1.0F);
+            view.renderThread().execute(() -> drawPending(pending, lighting, sky, ViewParticles.CLIENT, null));
+            return;
         }
-        view.renderThread().execute(() -> drawPending(pending, lighting, sky, particles, entities));
+        pending.serverInput = new ServerFrameInput(
+            lighting, sky, stream != null ? streamParticles : new ServerViewParticles(),
+            new EntityMeshes.Tessellation(view.columns(), pending.pose, width, height, options, 1.0F, view.plots())
+        );
     }
 
-    private ServerViewParticles particlesAround(CameraPose pose) {
-        ServerViewParticles particles = new ServerViewParticles();
-        particles.tick(view.columns(), pose, options.distanceInChunks());
-        return particles;
+    private void prepareServerFrames() {
+        for (PendingFrame pending : pendingFrames) {
+            ServerFrameInput input = pending.serverInput;
+            if (input == null) continue;
+            if (!input.particlesReady) {
+                input.particlesReady = input.particles.isWarm()
+                    || spendServerTickTime(nanos -> input.particles.tickFor(nanos, view.columns(), pending.pose, options.distanceInChunks()));
+            }
+            if (!input.particlesReady) continue;
+            spendServerTickTime(nanos -> {
+                serverEntitiesPartialTick = 1.0F;
+                EntityMeshes entities = input.entities.continueFor(nanos);
+                if (entities == null) return false;
+                pending.serverInput = null;
+                view.renderThread().execute(() -> drawPending(pending, input.lighting, input.sky, input.particles, entities));
+                return true;
+            });
+        }
+    }
+
+    private static boolean spendServerTickTime(LongPredicate work) {
+        if (nanosLeftForFramesThisServerTick <= 0) return false;
+        long start = System.nanoTime();
+        boolean finished = work.test(nanosLeftForFramesThisServerTick);
+        nanosLeftForFramesThisServerTick -= System.nanoTime() - start;
+        return finished;
     }
 
     private void drawPending(PendingFrame pending, LevelLighting lighting, LevelSky sky, ViewParticles particles, @Nullable EntityMeshes entities) {
@@ -231,6 +275,7 @@ public final class MinecraftLevelCamera implements LevelCamera {
 
     static void serverTicked() {
         lastServerTickEndNanos = System.nanoTime();
+        nanosLeftForFramesThisServerTick = NANOS_PER_SERVER_TICK_FOR_FRAMES;
     }
 
     private EntityMeshes tessellateServerEntities(CameraPose from, float partialTick) {

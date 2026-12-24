@@ -62,25 +62,37 @@ public final class ServerViewParticles implements ViewParticles {
     private final Long2ObjectOpenHashMap<LevelChunk> chunksAnimatedThisTick = new Long2ObjectOpenHashMap<>();
     private final List<SimulatedParticle> particles = new ArrayList<>();
     private volatile List<ParticleQuad> quads = List.of();
-    private boolean ticked;
+    private int ticksOwed = TICKS_BEFORE_FIRST_FRAME;
+    private boolean warm;
 
     public static void recordIfActive(ParticleOptions options, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {
         List<SpawnedParticle> recording = RECORDING.get();
         if (recording != null) recording.add(new SpawnedParticle(options.getType(), x, y, z, xSpeed, ySpeed, zSpeed));
     }
 
-    void tick(ViewColumns columns, CameraPose camera, int distanceInChunks) {
+    boolean tickFor(long nanos, ViewColumns columns, CameraPose camera, int distanceInChunks) {
         Level level = columns.level();
-        if (Minecraft.getInstance().particleEngine == null) return;
+        if (Minecraft.getInstance().particleEngine == null) return true;
+        long start = System.nanoTime();
         BlockPos eye = BlockPos.containing(camera.x(), camera.y(), camera.z());
         chunksAnimatedThisTick.clear();
         List<BlockEntity> litCampfires = litCampfiresAround(columns, eye, distanceInChunks);
-        for (int i = ticked ? 1 : TICKS_BEFORE_FIRST_FRAME; i > 0; i--) step(level, litCampfires, eye);
+        do {
+            step(level, litCampfires, eye);
+            ticksOwed--;
+        } while (ticksOwed > 0 && System.nanoTime() - start < nanos);
         chunksAnimatedThisTick.clear();
-        ticked = true;
+        if (ticksOwed > 0) return false;
+        ticksOwed = 1;
+        warm = true;
         List<ParticleQuad> next = new ArrayList<>(particles.size());
         for (SimulatedParticle particle : particles) next.add(particle.quad(level));
         quads = next;
+        return true;
+    }
+
+    boolean isWarm() {
+        return warm;
     }
 
     @Override

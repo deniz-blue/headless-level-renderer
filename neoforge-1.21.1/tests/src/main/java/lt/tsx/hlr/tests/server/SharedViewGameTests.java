@@ -1,9 +1,13 @@
 package lt.tsx.hlr.tests.server;
 
+import java.lang.reflect.Field;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 import lt.tsx.hlr.api.CameraPose;
 import lt.tsx.hlr.api.LevelCamera;
 import lt.tsx.hlr.api.LevelView;
@@ -59,5 +63,38 @@ public final class SharedViewGameTests {
                 helper.assertTrue(smooth.render().isCompletedExceptionally(), "a closed camera accepted a render");
             })
             .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
+    public static void picturesAskedForJustBeforeStreamingStartsAreStillDrawn(GameTestHelper helper) {
+        Vec3 eye = GameTestSupport.onFloor(helper, 1.5, 1.5).add(0, 1.6, 0);
+        LevelView view = LevelViews.open(helper.getLevel());
+        List<LevelCamera> cameras = IntStream.range(0, 8)
+            .mapToObj(index -> view.createCamera(new CameraPose(eye.x, eye.y, eye.z, 0.0F, 45.0F), 32, 18))
+            .toList();
+        List<CompletableFuture<RenderedFrame>> pictures = cameras.stream().map(LevelCamera::render).toList();
+        helper.startSequence()
+            .thenWaitUntil(() -> helper.assertTrue(
+                cameras.stream().anyMatch(SharedViewGameTests::isPreparingAPicture), "no picture is being prepared"
+            ))
+            .thenExecute(() -> cameras.forEach(camera -> camera.startStreaming(1, frame -> {
+            })))
+            .thenWaitUntil(() -> pictures.forEach(picture -> GameTestSupport.assertFinished(helper, picture, "picture asked for before streaming")))
+            .thenExecute(view::close)
+            .thenSucceed();
+    }
+
+    private static boolean isPreparingAPicture(LevelCamera camera) {
+        return ((Collection<?>) read(camera, "pendingFrames")).stream().anyMatch(pending -> read(pending, "serverInput") != null);
+    }
+
+    private static Object read(Object owner, String name) {
+        try {
+            Field field = owner.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(owner);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 }

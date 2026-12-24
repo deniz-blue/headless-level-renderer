@@ -33,12 +33,14 @@ import org.slf4j.Logger;
 public final class ServerViewColumns implements ViewColumns {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ThreadLocal<ServerViewColumns> READING = new ThreadLocal<>();
+    private static final long NANOS_PER_COPY_FOR_DETACHING = 3_000_000;
 
     private final ServerLevel level;
     private final SavedColumnFiles files;
     private final RandomSource random = RandomSource.create();
     private final Long2ObjectMap<LevelChunk> copiedFromMemory = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<CompletableFuture<SavedColumn>> reads = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectMap<SavedColumn.Detachment> detachments = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<DetachedColumn> detached = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<List<Entity>> entitiesOfDetached = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<CompletableFuture<List<CompoundTag>>> entityReads = new Long2ObjectOpenHashMap<>();
@@ -93,6 +95,7 @@ public final class ServerViewColumns implements ViewColumns {
         if (loaded != null) {
             if (!finishReadingUnloadedEntities(column)) return false;
             reads.remove(key);
+            detachments.remove(key);
             detached.remove(key);
             entitiesOfDetached.remove(key);
             copiedFromMemory.put(key, loaded);
@@ -102,12 +105,14 @@ public final class ServerViewColumns implements ViewColumns {
         }
         CompletableFuture<SavedColumn> read = reads.computeIfAbsent(key, ignored -> files.read(column));
         if (!read.isDone()) return false;
+        DetachedColumn saved = continueDetaching(read, column);
+        if (saved == null) return false;
         reads.remove(key);
+        detachments.remove(key);
         entityReads.remove(key);
         savedEntitiesOfChunksInMemory.remove(key);
         copiedFromMemory.remove(key);
         entitiesCopiedFromMemory.remove(key);
-        DetachedColumn saved = detach(read, column);
         detached.put(key, saved);
         if (saved.entities().isEmpty()) entitiesOfDetached.remove(key);
         else entitiesOfDetached.put(key, saved.entities());
@@ -158,7 +163,7 @@ public final class ServerViewColumns implements ViewColumns {
 
     @Override
     public void forgetColumnsExcept(Predicate<Long> needed) {
-        for (Long2ObjectMap<?> columns : List.of(copiedFromMemory, reads, detached, entitiesOfDetached, entityReads, savedEntitiesOfChunksInMemory, entitiesCopiedFromMemory, emptyChunks)) {
+        for (Long2ObjectMap<?> columns : List.of(copiedFromMemory, reads, detachments, detached, entitiesOfDetached, entityReads, savedEntitiesOfChunksInMemory, entitiesCopiedFromMemory, emptyChunks)) {
             columns.keySet().removeIf((long column) -> !needed.test(column));
         }
         chunksAsCopied.keySet().removeIf(column -> !needed.test(column));
@@ -215,9 +220,9 @@ public final class ServerViewColumns implements ViewColumns {
         }
     }
 
-    private DetachedColumn detach(CompletableFuture<SavedColumn> read, ChunkPos column) {
+    private @Nullable DetachedColumn continueDetaching(CompletableFuture<SavedColumn> read, ChunkPos column) {
         try {
-            return read.join().detach(level, column);
+            return detachments.computeIfAbsent(column.toLong(), key -> read.join().detachment(level, column)).continueFor(NANOS_PER_COPY_FOR_DETACHING);
         } catch (CompletionException e) {
             LOGGER.error("Reading chunk {} of {} from disk failed; the view draws it empty", column, level.dimension().location(), e.getCause());
             return DetachedColumn.NEVER_GENERATED;

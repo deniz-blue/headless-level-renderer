@@ -16,6 +16,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
@@ -76,15 +77,38 @@ record SavedColumn(
         return entityChunk.map(tag -> compounds(tag, "Entities")).orElse(List.of());
     }
 
-    DetachedColumn detach(ServerLevel level, ChunkPos pos) {
-        if (sections == null) return DetachedColumn.NEVER_GENERATED;
-        LevelChunk chunk = new LevelChunk(level, pos, UpgradeData.EMPTY, new LevelChunkTicks<>(), new LevelChunkTicks<>(), 0L, sections, null, null);
-        for (CompoundTag tag : blockEntities) {
-            BlockPos at = BlockEntity.getPosFromTag(tag);
-            BlockEntity blockEntity = BlockEntity.loadStatic(at, chunk.getBlockState(at), tag, level.registryAccess());
-            if (blockEntity != null) chunk.setBlockEntity(blockEntity);
+    Detachment detachment(ServerLevel level, ChunkPos pos) {
+        return new Detachment(level, pos);
+    }
+
+    final class Detachment {
+        private final ServerLevel level;
+        private final @Nullable LevelChunk chunk;
+        private final List<Entity> entitiesMade = new ArrayList<>();
+        private int blockEntitiesLoaded;
+        private int entitiesLoaded;
+
+        private Detachment(ServerLevel level, ChunkPos pos) {
+            this.level = level;
+            chunk = sections == null ? null : new LevelChunk(level, pos, UpgradeData.EMPTY, new LevelChunkTicks<>(), new LevelChunkTicks<>(), 0L, sections, null, null);
         }
-        return new DetachedColumn(chunk, light, DetachedEntities.create(level, entities));
+
+        @Nullable DetachedColumn continueFor(long nanos) {
+            if (chunk == null) return DetachedColumn.NEVER_GENERATED;
+            long start = System.nanoTime();
+            while (blockEntitiesLoaded < blockEntities.size()) {
+                CompoundTag tag = blockEntities.get(blockEntitiesLoaded++);
+                BlockPos at = BlockEntity.getPosFromTag(tag);
+                BlockEntity blockEntity = BlockEntity.loadStatic(at, chunk.getBlockState(at), tag, level.registryAccess());
+                if (blockEntity != null) chunk.setBlockEntity(blockEntity);
+                if (System.nanoTime() - start >= nanos) return null;
+            }
+            while (entitiesLoaded < entities.size()) {
+                entitiesMade.addAll(DetachedEntities.create(level, List.of(entities.get(entitiesLoaded++))));
+                if (System.nanoTime() - start >= nanos) return null;
+            }
+            return new DetachedColumn(chunk, light, entitiesMade);
+        }
     }
 
     private static List<CompoundTag> compounds(CompoundTag tag, String list) {
