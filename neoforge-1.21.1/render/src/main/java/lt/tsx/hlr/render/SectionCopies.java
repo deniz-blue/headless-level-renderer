@@ -1,7 +1,10 @@
 package lt.tsx.hlr.render;
 
+import com.mojang.logging.LogUtils;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -18,6 +21,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -26,8 +30,10 @@ import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
+import net.neoforged.neoforge.client.model.data.ModelData;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
+import org.slf4j.Logger;
 
 public final class SectionCopies implements BlockAndTintGetter, BiomeManager.NoiseBiomeSource {
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
@@ -35,12 +41,18 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
     private static final int BIOME_BLEND_RADIUS = 2;
     private static final int BIOME_BLEND_SAMPLES = (2 * BIOME_BLEND_RADIUS + 1) * (2 * BIOME_BLEND_RADIUS + 1);
     private static final int NOT_RESOLVED = -1;
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final Set<BlockEntityType<?>> FAILED_MODEL_DATA_TYPES = ConcurrentHashMap.newKeySet();
 
     private record ColorLayer(ColorResolver resolver, int y) {
     }
 
+    record BlockEntityCopy(BlockEntity blockEntity, ModelData modelData) {
+    }
+
     record SectionCopy(
         @Nullable PalettedContainer<BlockState> blocks,
+        Map<BlockPos, BlockEntityCopy> blockEntities,
         PalettedContainerRO<Holder<Biome>> biomes,
         @Nullable DataLayer blockLight,
         @Nullable DataLayer skyLight,
@@ -103,9 +115,29 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
         }
         // LevelChunkSection swaps in a new biome container instead of writing into the one it has, so holding it is a snapshot.
         SectionCopy previous = sections.put(pos.asLong(), new SectionCopy(
-            section.hasOnlyAir() ? null : section.getStates().copy(), section.getBiomes(), blockLight == null ? null : blockLight.copy(), skyLight, fromAbove
+            section.hasOnlyAir() ? null : section.getStates().copy(), blockEntities(chunk, sectionY), section.getBiomes(),
+            blockLight == null ? null : blockLight.copy(), skyLight, fromAbove
         ));
         if (previous == null || previous.biomes() != section.getBiomes()) forgetResolvedColorsAround(pos.x(), pos.z());
+    }
+
+    private static Map<BlockPos, BlockEntityCopy> blockEntities(LevelChunk chunk, int sectionY) {
+        Map<BlockPos, BlockEntityCopy> copies = new HashMap<>();
+        chunk.getBlockEntities().forEach((pos, blockEntity) -> {
+            if (SectionPos.blockToSectionCoord(pos.getY()) == sectionY) copies.put(pos, new BlockEntityCopy(blockEntity, modelData(blockEntity)));
+        });
+        return copies;
+    }
+
+    private static ModelData modelData(BlockEntity blockEntity) {
+        try {
+            return blockEntity.getModelData();
+        } catch (RuntimeException e) {
+            if (FAILED_MODEL_DATA_TYPES.add(blockEntity.getType())) {
+                LOGGER.error("The model data of {} at {} failed; level views draw it without", BlockEntityType.getKey(blockEntity.getType()), blockEntity.getBlockPos(), e);
+            }
+            return ModelData.EMPTY;
+        }
     }
 
     void forgetColumn(int chunkX, int chunkZ) {
@@ -124,6 +156,18 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
     static BlockState blockState(@Nullable SectionCopy section, BlockPos pos) {
         if (section == null || section.blocks() == null) return AIR;
         return section.blocks().get(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15);
+    }
+
+    static @Nullable BlockEntity blockEntity(@Nullable SectionCopy section, BlockPos pos) {
+        if (section == null) return null;
+        BlockEntityCopy copy = section.blockEntities().get(pos);
+        return copy == null ? null : copy.blockEntity();
+    }
+
+    static ModelData modelData(@Nullable SectionCopy section, BlockPos pos) {
+        if (section == null) return ModelData.EMPTY;
+        BlockEntityCopy copy = section.blockEntities().get(pos);
+        return copy == null ? ModelData.EMPTY : copy.modelData();
     }
 
     static int blockLight(@Nullable SectionCopy section, BlockPos pos) {
@@ -171,7 +215,7 @@ public final class SectionCopies implements BlockAndTintGetter, BiomeManager.Noi
 
     @Override
     public @Nullable BlockEntity getBlockEntity(BlockPos pos) {
-        return null;
+        return blockEntity(sectionAt(pos), pos);
     }
 
     @Override

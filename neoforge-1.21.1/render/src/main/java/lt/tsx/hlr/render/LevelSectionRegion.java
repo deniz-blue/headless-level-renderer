@@ -72,7 +72,7 @@ public final class LevelSectionRegion extends RenderChunkRegion {
 
     @Override
     public @Nullable BlockEntity getBlockEntity(BlockPos pos) {
-        return null;
+        return SectionCopies.blockEntity(sectionAt(pos), pos);
     }
 
     @Override
@@ -121,7 +121,7 @@ public final class LevelSectionRegion extends RenderChunkRegion {
 
     @Override
     public ModelData getModelData(BlockPos pos) {
-        return ModelData.EMPTY;
+        return SectionCopies.modelData(sectionAt(pos), pos);
     }
 
     @Override

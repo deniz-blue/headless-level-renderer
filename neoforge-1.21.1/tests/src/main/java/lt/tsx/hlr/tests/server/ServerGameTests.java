@@ -21,5 +21,6 @@ public final class ServerGameTests {
         event.register(ClientAnimationGameTests.class);
         event.register(ServerPlayerGameTests.class);
         if (ModList.get().isLoaded("create")) event.register(CreateGameTests.class);
+        if (ModList.get().isLoaded("copycats")) event.register(CopycatsGameTests.class);
     }
 }

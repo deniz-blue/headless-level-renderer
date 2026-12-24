@@ -8,6 +8,7 @@
     "AnimationTickHolderMixin",
     "BeltRendererMixin",
     "ClientModLoaderMixin",
+    "CopycatsBlockModelsMixin",
     "CreateRegistrateMixin",
     "CTSpriteShifterMixin",
     "KineticDebuggerMixin",
