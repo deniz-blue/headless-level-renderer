@@ -141,7 +141,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
                 pose.mulPose(plots.cameraRelative(eye, origin));
                 entityRenderers.render(entity, x, y, z, yaw, partialTick, pose, buffers, entityRenderers.getPackedLightCoords(entity, partialTick));
                 pose.popPose();
-            } catch (RuntimeException | LinkageError e) {
+            } catch (RuntimeException | LinkageError | AssertionError | StackOverflowError e) {
                 FAILED_ENTITIES.add(found);
                 logFirstFailure(EntityType.getKey(entity.getType()), entity, e);
                 somethingFailed = true;
@@ -170,7 +170,7 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
                     pose.mulPose(plots.cameraRelative(eye, pos));
                     blockEntityRenderers.render(blockEntity, partialTick, pose, buffers);
                     pose.popPose();
-                } catch (RuntimeException | LinkageError e) {
+                } catch (RuntimeException | LinkageError | AssertionError | StackOverflowError e) {
                     FAILED_BLOCK_ENTITIES.add(blockEntity);
                     logFirstFailure(BlockEntityType.getKey(blockEntity.getType()), blockEntity.getBlockState() + " at " + pos, e);
                     somethingFailed = true;

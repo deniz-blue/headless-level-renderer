@@ -138,7 +138,7 @@ public final class ServerViewParticles implements ViewParticles {
         if (FAILING_BLOCKS.contains(block)) return;
         try {
             block.animateTick(state, level, pos, random);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (RuntimeException | LinkageError | AssertionError | StackOverflowError e) {
             FAILING_BLOCKS.add(block);
             LOGGER.error("Animating {} at {} failed; server views skip its particles from now on", BuiltInRegistries.BLOCK.getKey(block), pos.immutable(), e);
         }

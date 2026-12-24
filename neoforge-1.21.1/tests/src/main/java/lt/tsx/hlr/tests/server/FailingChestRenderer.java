@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.phys.AABB;
 
 final class FailingChestRenderer {
     private static final RenderType WITHOUT_SHADER = new RenderType(
@@ -25,15 +26,26 @@ final class FailingChestRenderer {
     private FailingChestRenderer() {
     }
 
-    static Runnable install(BlockPos throwing, BlockPos unshadable) {
-        return SwappedBlockEntityRenderer.install(BlockEntityType.CHEST, chest -> wrap(chest, throwing, unshadable));
+    static Runnable install(BlockPos throwing, BlockPos unshadable, BlockPos asserting) {
+        return SwappedBlockEntityRenderer.install(BlockEntityType.CHEST, chest -> wrap(chest, throwing, unshadable, asserting));
     }
 
-    private static BlockEntityRenderer<ChestBlockEntity> wrap(BlockEntityRenderer<ChestBlockEntity> chest, BlockPos throwing, BlockPos unshadable) {
-        return (blockEntity, partialTick, pose, buffers, light, overlay) -> {
-            if (blockEntity.getBlockPos().equals(throwing)) throw new IllegalStateException("this chest cannot be drawn");
-            if (blockEntity.getBlockPos().equals(unshadable)) drawWithoutShader(pose, buffers);
-            else chest.render(blockEntity, partialTick, pose, buffers, light, overlay);
+    private static BlockEntityRenderer<ChestBlockEntity> wrap(
+        BlockEntityRenderer<ChestBlockEntity> chest, BlockPos throwing, BlockPos unshadable, BlockPos asserting
+    ) {
+        return new BlockEntityRenderer<>() {
+            @Override
+            public void render(ChestBlockEntity blockEntity, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+                if (blockEntity.getBlockPos().equals(throwing)) throw new IllegalStateException("this chest cannot be drawn");
+                if (blockEntity.getBlockPos().equals(unshadable)) drawWithoutShader(pose, buffers);
+                else chest.render(blockEntity, partialTick, pose, buffers, light, overlay);
+            }
+
+            @Override
+            public AABB getRenderBoundingBox(ChestBlockEntity blockEntity) {
+                if (blockEntity.getBlockPos().equals(asserting)) throw new AssertionError("this chest has no bounds");
+                return chest.getRenderBoundingBox(blockEntity);
+            }
         };
     }
 

@@ -130,7 +130,7 @@ public final class HeadlessClient implements Executor {
         started.thenRun(() -> tasks.add(() -> {
             try {
                 task.run();
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 LOGGER.error("A task on the headless client render thread failed", e);
             }
         }));

@@ -257,7 +257,7 @@ public final class LevelCameraRenderer implements AutoCloseable {
         try {
             type.setupRenderState();
             return true;
-        } catch (RuntimeException | LinkageError e) {
+        } catch (RuntimeException | LinkageError | AssertionError | StackOverflowError e) {
             TYPES_THAT_CANNOT_BE_SET_UP.add(type.toString());
             LOGGER.error("Setting up {} failed; level views leave out what it draws from now on", type, e);
             type.clearRenderState();

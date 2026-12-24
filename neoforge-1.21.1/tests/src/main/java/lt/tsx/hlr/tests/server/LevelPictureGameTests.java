@@ -9,6 +9,7 @@ import lt.tsx.hlr.api.CameraPose;
 import lt.tsx.hlr.api.Image;
 import lt.tsx.hlr.render.HeadlessLevelRenderer;
 import lt.tsx.hlr.render.LevelViews;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -39,6 +40,7 @@ public final class LevelPictureGameTests {
         BlockPos healthy = helper.absolutePos(new BlockPos(4, GameTestSupport.FLOOR_LAYER + 1, 4));
         BlockPos throwing = healthy.offset(1, 0, 0);
         BlockPos unshadable = healthy.offset(-1, 0, 0);
+        BlockPos asserting = healthy.offset(0, 0, 1);
         CameraPose pose = new CameraPose(healthy.getX() + 0.5, healthy.getY() + 3.0, healthy.getZ() + 0.5, 0.0F, 90.0F);
         AtomicReference<CompletableFuture<Image>> healthyOnly = new AtomicReference<>();
         AtomicReference<CompletableFuture<Image>> allThree = new AtomicReference<>();
@@ -51,18 +53,39 @@ public final class LevelPictureGameTests {
             })
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, healthyOnly.get(), "picture of one chest"))
             .thenExecute(() -> {
-                restore.set(FailingChestRenderer.install(throwing, unshadable));
+                restore.set(FailingChestRenderer.install(throwing, unshadable, asserting));
                 level.setBlockAndUpdate(throwing, Blocks.CHEST.defaultBlockState());
                 level.setBlockAndUpdate(unshadable, Blocks.CHEST.defaultBlockState());
+                level.setBlockAndUpdate(asserting, Blocks.CHEST.defaultBlockState());
                 allThree.set(GameTestSupport.pictureOf(level, pose, 96, 54));
             })
-            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, allThree.get(), "picture with two chests that fail to draw"))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, allThree.get(), "picture with three chests that fail to draw"))
             .thenExecute(() -> {
                 restore.get().run();
                 helper.assertTrue(
                     Arrays.equals(healthyOnly.get().join().rgba(), allThree.get().join().rgba()), "a chest that fails to draw changes more than itself"
                 );
             })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, batch = "failing_render_thread", timeoutTicks = 600)
+    public static void levelPictureIsDrawnAfterATaskOnTheRenderThreadThrowsAnError(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos middle = helper.absolutePos(new BlockPos(4, GameTestSupport.FLOOR_LAYER + 1, 4));
+        CameraPose pose = new CameraPose(middle.getX() + 0.5, middle.getY() + 3, middle.getZ() + 0.5, 0.0F, 90.0F);
+        AtomicReference<CompletableFuture<Image>> before = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Image>> after = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> before.set(GameTestSupport.pictureOf(level, pose, 96, 54)))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, before.get(), "picture before the failing task"))
+            .thenExecute(() -> {
+                Minecraft.getInstance().execute(() -> {
+                    throw new AssertionError("this task fails");
+                });
+                after.set(GameTestSupport.pictureOf(level, pose, 96, 54));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, after.get(), "picture after the failing task"))
             .thenSucceed();
     }
 

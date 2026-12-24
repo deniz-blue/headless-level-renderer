@@ -121,7 +121,7 @@ public final class LevelViews {
         }
         try {
             view.tick();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             LOGGER.error("A level view failed on the game thread", e);
             view.fail(e);
         }

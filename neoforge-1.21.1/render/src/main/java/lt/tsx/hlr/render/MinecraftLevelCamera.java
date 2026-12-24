@@ -220,7 +220,7 @@ public final class MinecraftLevelCamera implements LevelCamera {
             boolean drawn = view.columns().readFromAnotherThread(() -> draw(pending.pose, lighting, sky, particles, entities, meshes, pending.frame::complete));
             if (drawn) renderer.deliverFinishedFrames(true);
             else if (entities != null) entities.close();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             pending.frame.completeExceptionally(e);
         }
     }
@@ -245,7 +245,7 @@ public final class MinecraftLevelCamera implements LevelCamera {
             if (closed || !LevelViews.serverRenderThreadReady()) return;
             float partialTick = Math.min(1.0F, (start - lastServerTickEndNanos) / (float) server.tickRateManager().nanosecondsPerTick());
             view.columns().readLevel(() -> offerStreamEntities(tessellateServerEntities(pose, partialTick)));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             LOGGER.error("A level camera failed on the game thread", e);
             fail(e);
         } finally {
@@ -265,7 +265,7 @@ public final class MinecraftLevelCamera implements LevelCamera {
         view.renderThread().execute(() -> {
             try {
                 drawStreamFrame(frames);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 LOGGER.error("Drawing a level camera frame failed", e);
                 close();
             } finally {
