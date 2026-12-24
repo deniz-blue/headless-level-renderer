@@ -2,6 +2,7 @@ package lt.tsx.hlr.render;
 
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
@@ -38,5 +39,12 @@ interface ViewColumns {
 
     default void readLevel(Runnable reading) {
         reading.run();
+    }
+
+    default <T> T readFromAnotherThread(Supplier<T> reading) {
+        return reading.get();
+    }
+
+    default void keepAsCopied(LevelChunk chunk) {
     }
 }

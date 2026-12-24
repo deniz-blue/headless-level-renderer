@@ -7,6 +7,10 @@ import lt.tsx.hlr.api.LevelViewOptions;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.longs.Long2IntLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
+import it.unimi.dsi.fastutil.longs.Long2LongMap;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrays;
 import it.unimi.dsi.fastutil.longs.LongList;
@@ -49,7 +53,7 @@ public final class MinecraftLevelView implements LevelView {
     private final AtomicInteger changesWithoutCameras = new AtomicInteger();
 
     private @Nullable SectionCopies copies;
-    private final LongSet copiedColumns = new LongOpenHashSet();
+    private final Long2LongMap columnsCopiedAt = new Long2LongOpenHashMap();
     private final LongArrayList columnsCopiedThisTick = new LongArrayList();
     private @Nullable List<ColumnRange> rangesOfLastTick;
     private LongArrayList neededColumnsNearestFirst = new LongArrayList();
@@ -133,9 +137,12 @@ public final class MinecraftLevelView implements LevelView {
         if (cameras.isEmpty() && changesWithoutCameras.incrementAndGet() > MAXIMUM_CHANGES_WHILE_WITHOUT_CAMERAS) close();
     }
 
-    boolean isReadyFor(Viewpoint viewpoint, LongList awaitedColumns) {
-        for (int i = 0; i < awaitedColumns.size(); i++) if (viewpoint.needsCopyOf(awaitedColumns.getLong(i))) return false;
-        return !meshesBySmoothLighting.get(viewpoint.smoothLighting()).isUnfinishedFor(viewpoint);
+    boolean isReadyFor(Viewpoint viewpoint, long requestedAt, LongList awaitedColumns) {
+        for (int i = 0; i < awaitedColumns.size(); i++) {
+            long column = awaitedColumns.getLong(i);
+            if (viewpoint.needsCopyOf(column) && columnsCopiedAt.get(column) <= requestedAt) return false;
+        }
+        return !meshesBySmoothLighting.get(viewpoint.smoothLighting()).isUnfinishedFor(viewpoint, requestedAt);
     }
 
     void tick() {
@@ -159,7 +166,7 @@ public final class MinecraftLevelView implements LevelView {
         meshesBySmoothLighting.values().forEach(SectionMeshes::takeBackQueued);
         for (Viewpoint viewpoint : viewpoints) {
             meshesBySmoothLighting.computeIfAbsent(
-                viewpoint.smoothLighting(), smooth -> new SectionMeshes(copies, this::plots, smooth, bakesPlotShade(), renderThread)
+                viewpoint.smoothLighting(), smooth -> new SectionMeshes(columns, copies, this::plots, smooth, bakesPlotShade(), renderThread)
             );
         }
         List<ColumnRange> ranges = viewpoints.stream().map(ColumnRange::of).toList();
@@ -170,11 +177,10 @@ public final class MinecraftLevelView implements LevelView {
             neededColumnsNearestFirst = nearestFirst(neededColumns);
             forgetColumnsOutside(viewpoints, neededColumns);
         }
-        copiedColumns.removeIf((long column) -> plots.at(column) == null && columns.isOutdated(column));
         copyChangedSections();
         columnsCopiedThisTick.clear();
         copySubLevelPlots(viewpoints);
-        LongList awaitedColumns = copyNewColumns();
+        LongList awaitedColumns = copyColumns();
         if (rangesChanged) {
             markCompleteColumnsForMeshing(viewpoints);
         } else {
@@ -203,13 +209,13 @@ public final class MinecraftLevelView implements LevelView {
     }
 
     private void forgetColumnsOutside(List<Viewpoint> viewpoints, Long2IntMap neededColumns) {
-        copiedColumns.removeIf((long column) -> {
+        columnsCopiedAt.keySet().removeIf((long column) -> {
             boolean outside = plots.at(column) == null && !neededColumns.containsKey(column);
             if (outside) copies.forgetColumn(ChunkPos.getX(column), ChunkPos.getZ(column));
             return outside;
         });
         meshesBySmoothLighting.forEach((smooth, meshes) -> meshes.forgetColumnsExcept(column -> anyMeshes(viewpoints, smooth, column)));
-        columns.forgetColumnsExcept(neededColumns::containsKey);
+        columns.forgetColumnsExcept(column -> neededColumns.containsKey(column) || plots.at(column) != null);
     }
 
     private static boolean anyMeshes(List<Viewpoint> viewpoints, boolean smoothLighting, long column) {
@@ -221,6 +227,7 @@ public final class MinecraftLevelView implements LevelView {
 
     private void copyChangedSections() {
         LongSet seen = new LongOpenHashSet();
+        Long2ObjectMap<LevelChunk> changedChunks = new Long2ObjectOpenHashMap<>();
         Long section;
         while ((section = changedSections.poll()) != null) {
             if (!seen.add(section.longValue())) continue;
@@ -228,14 +235,16 @@ public final class MinecraftLevelView implements LevelView {
             int y = SectionPos.y(section);
             int z = SectionPos.z(section);
             long column = ChunkPos.asLong(x, z);
-            if (!copiedColumns.contains(column) || y < copies.minSection() || y >= copies.maxSection()) continue;
+            if (!columnsCopiedAt.containsKey(column) || y < copies.minSection() || y >= copies.maxSection()) continue;
             LevelChunk chunk = columns.chunkInMemory(x, z);
             if (chunk == null) continue;
             SubLevelPlot plot = plots.at(column);
             copies.copySection(SectionLight.of(plot == null ? level.getLightEngine() : plot.light()), chunk, y);
+            changedChunks.put(column, chunk);
             long changed = section;
             meshesBySmoothLighting.values().forEach(meshes -> meshes.sectionCopied(changed));
         }
+        changedChunks.values().forEach(columns::keepAsCopied);
     }
 
     private static LongArrayList nearestFirst(Long2IntMap squaredDistances) {
@@ -244,13 +253,13 @@ public final class MinecraftLevelView implements LevelView {
         return columns;
     }
 
-    private LongList copyNewColumns() {
+    private LongList copyColumns() {
         LongList awaited = new LongArrayList();
         boolean outOfTime = false;
         long copyStart = System.nanoTime();
         for (int i = 0; i < neededColumnsNearestFirst.size(); i++) {
             long key = neededColumnsNearestFirst.getLong(i);
-            if (copiedColumns.contains(key)) continue;
+            if (columnsCopiedAt.containsKey(key) && (plots.at(key) != null || !columns.isOutdated(key))) continue;
             ChunkPos column = new ChunkPos(key);
             outOfTime = outOfTime || System.nanoTime() - copyStart > COPY_BUDGET_NANOS_PER_TICK;
             if (outOfTime) {
@@ -261,7 +270,7 @@ public final class MinecraftLevelView implements LevelView {
                 if (!level.isClientSide()) awaited.add(column.toLong());
                 continue;
             }
-            copiedColumns.add(column.toLong());
+            columnsCopiedAt.put(column.toLong(), SectionMeshes.nextVersion());
             columnsCopiedThisTick.add(column.toLong());
             meshesBySmoothLighting.values().forEach(meshes -> meshes.columnCopied(column.toLong()));
         }
@@ -305,7 +314,9 @@ public final class MinecraftLevelView implements LevelView {
             if (viewpoints.stream().map(Viewpoint::range).noneMatch((AABB range) -> plot.worldBounds().intersects(range))) continue;
             inRange.add(plot);
             for (LevelChunk chunk : plot.chunks()) {
-                if (!copiedColumns.add(chunk.getPos().toLong())) continue;
+                if (columnsCopiedAt.containsKey(chunk.getPos().toLong())) continue;
+                columnsCopiedAt.put(chunk.getPos().toLong(), SectionMeshes.nextVersion());
+                columns.keepAsCopied(chunk);
                 copies.copyColumn(SectionLight.of(plot.light()), chunk);
                 columnsCopiedThisTick.add(chunk.getPos().toLong());
             }
@@ -324,14 +335,14 @@ public final class MinecraftLevelView implements LevelView {
 
     private void forgetColumn(long column) {
         copies.forgetColumn(ChunkPos.getX(column), ChunkPos.getZ(column));
-        copiedColumns.remove(column);
+        columnsCopiedAt.remove(column);
         meshesBySmoothLighting.values().forEach(meshes -> meshes.forgetColumn(column));
     }
 
     private boolean neighbourhoodCopied(int chunkX, int chunkZ) {
         for (int x = chunkX - 1; x <= chunkX + 1; x++) {
             for (int z = chunkZ - 1; z <= chunkZ + 1; z++) {
-                if (!copiedColumns.contains(ChunkPos.asLong(x, z))) return false;
+                if (!columnsCopiedAt.containsKey(ChunkPos.asLong(x, z))) return false;
             }
         }
         return true;

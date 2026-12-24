@@ -5,9 +5,12 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -40,8 +43,10 @@ public final class ServerViewColumns implements ViewColumns {
     private final Long2ObjectMap<List<Entity>> entitiesOfDetached = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<CompletableFuture<List<CompoundTag>>> entityReads = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<List<Entity>> savedEntitiesOfChunksInMemory = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectMap<List<Entity>> entitiesCopiedFromMemory = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<LevelChunk> emptyChunks = new Long2ObjectOpenHashMap<>();
-    private @Nullable SectionCopies copies;
+    private final Map<Long, LevelChunk> chunksAsCopied = new ConcurrentHashMap<>();
+    private volatile @Nullable SectionCopies copies;
 
     ServerViewColumns(ServerLevel level) {
         this.level = level;
@@ -71,6 +76,16 @@ public final class ServerViewColumns implements ViewColumns {
     }
 
     @Override
+    public <T> T readFromAnotherThread(Supplier<T> reading) {
+        READING.set(this);
+        try {
+            return reading.get();
+        } finally {
+            READING.remove();
+        }
+    }
+
+    @Override
     public boolean copy(SectionCopies copies, ChunkPos column) {
         this.copies = copies;
         long key = column.toLong();
@@ -81,6 +96,7 @@ public final class ServerViewColumns implements ViewColumns {
             detached.remove(key);
             entitiesOfDetached.remove(key);
             copiedFromMemory.put(key, loaded);
+            keepAsCopied(loaded);
             copies.copyColumn(SectionLight.of(level.getLightEngine()), loaded);
             return true;
         }
@@ -90,21 +106,33 @@ public final class ServerViewColumns implements ViewColumns {
         entityReads.remove(key);
         savedEntitiesOfChunksInMemory.remove(key);
         copiedFromMemory.remove(key);
+        entitiesCopiedFromMemory.remove(key);
         DetachedColumn saved = detach(read, column);
         detached.put(key, saved);
         if (saved.entities().isEmpty()) entitiesOfDetached.remove(key);
         else entitiesOfDetached.put(key, saved.entities());
-        if (saved.chunk() == null) copies.forgetColumn(column.x, column.z);
-        else copies.copyColumn(saved.light(), saved.chunk());
+        if (saved.chunk() == null) {
+            chunksAsCopied.remove(key);
+            copies.forgetColumn(column.x, column.z);
+        } else {
+            chunksAsCopied.put(key, saved.chunk());
+            copies.copyColumn(saved.light(), saved.chunk());
+        }
         return true;
+    }
+
+    @Override
+    public void keepAsCopied(LevelChunk chunk) {
+        ChunkPos pos = chunk.getPos();
+        chunksAsCopied.put(pos.toLong(), new CopiedChunk(level, chunk));
+        AABB column = new AABB(pos.getMinBlockX(), level.getMinBuildHeight(), pos.getMinBlockZ(), pos.getMaxBlockX() + 1, level.getMaxBuildHeight(), pos.getMaxBlockZ() + 1);
+        entitiesCopiedFromMemory.put(pos.toLong(), level.getEntities((Entity) null, column, entity -> entity.chunkPosition().equals(pos)));
     }
 
     @Override
     public @Nullable LevelChunk chunk(int chunkX, int chunkZ) {
         LevelChunk loaded = inMemory(level, chunkX, chunkZ);
-        if (loaded != null) return loaded;
-        DetachedColumn saved = detached.get(ChunkPos.asLong(chunkX, chunkZ));
-        return saved == null ? null : saved.chunk();
+        return loaded != null ? loaded : chunksAsCopied.get(ChunkPos.asLong(chunkX, chunkZ));
     }
 
     @Override
@@ -117,6 +145,7 @@ public final class ServerViewColumns implements ViewColumns {
         List<Entity> entities = new ArrayList<>(ViewColumns.super.entities(area));
         entitiesOfDetached.long2ObjectEntrySet().forEach(column -> addSavedEntities(entities, column.getLongKey(), column.getValue(), area));
         savedEntitiesOfChunksInMemory.long2ObjectEntrySet().forEach(column -> addSavedEntities(entities, column.getLongKey(), column.getValue(), area));
+        entitiesCopiedFromMemory.long2ObjectEntrySet().forEach(column -> addUnloadedEntities(entities, column.getLongKey(), column.getValue(), area));
         return entities;
     }
 
@@ -129,20 +158,29 @@ public final class ServerViewColumns implements ViewColumns {
 
     @Override
     public void forgetColumnsExcept(Predicate<Long> needed) {
-        for (Long2ObjectMap<?> columns : List.of(copiedFromMemory, reads, detached, entitiesOfDetached, entityReads, savedEntitiesOfChunksInMemory, emptyChunks)) {
+        for (Long2ObjectMap<?> columns : List.of(copiedFromMemory, reads, detached, entitiesOfDetached, entityReads, savedEntitiesOfChunksInMemory, entitiesCopiedFromMemory, emptyChunks)) {
             columns.keySet().removeIf((long column) -> !needed.test(column));
         }
+        chunksAsCopied.keySet().removeIf(column -> !needed.test(column));
     }
 
     public @Nullable LevelChunk chunkWithoutLoading(ServerLevel asked, int chunkX, int chunkZ, boolean required) {
-        LevelChunk chunk = asked == level ? chunk(chunkX, chunkZ) : inMemory(asked, chunkX, chunkZ);
+        boolean onServerThread = asked.getServer().isSameThread();
+        LevelChunk chunk;
+        if (asked != level) chunk = onServerThread ? inMemory(asked, chunkX, chunkZ) : null;
+        else chunk = onServerThread ? chunk(chunkX, chunkZ) : chunksAsCopied.get(ChunkPos.asLong(chunkX, chunkZ));
         if (chunk != null || !required) return chunk;
-        if (asked != level) return emptyChunk(asked, new ChunkPos(chunkX, chunkZ));
+        if (asked != level || !onServerThread) return emptyChunk(asked, new ChunkPos(chunkX, chunkZ));
         return emptyChunks.computeIfAbsent(ChunkPos.asLong(chunkX, chunkZ), key -> emptyChunk(level, new ChunkPos(key)));
     }
 
+    // The level's light engine drops a chunk's light when it unloads.
     public @Nullable BlockAndTintGetter detachedLightAt(Level asked, BlockPos pos) {
-        return asked == level && detached.containsKey(ChunkPos.asLong(pos)) ? copies : null;
+        if (asked != level) return null;
+        long key = ChunkPos.asLong(pos);
+        boolean copied = chunksAsCopied.containsKey(key);
+        if (!level.getServer().isSameThread()) return copied ? copies : null;
+        return detached.containsKey(key) || copied && inMemory(level, ChunkPos.getX(key), ChunkPos.getZ(key)) == null ? copies : null;
     }
 
     // ChunkMap still holds a chunk it is unloading after the entity manager has saved its entities and dropped them.
@@ -168,6 +206,13 @@ public final class ServerViewColumns implements ViewColumns {
     private void addSavedEntities(List<Entity> entities, long column, List<Entity> saved, AABB area) {
         if (level.areEntitiesLoaded(column)) return;
         for (Entity entity : saved) if (entity.getBoundingBox().intersects(area)) entities.add(entity);
+    }
+
+    private void addUnloadedEntities(List<Entity> entities, long column, List<Entity> copied, AABB area) {
+        if (inMemory(level, ChunkPos.getX(column), ChunkPos.getZ(column)) != null) return;
+        for (Entity entity : copied) {
+            if (entity.getRemovalReason() == Entity.RemovalReason.UNLOADED_TO_CHUNK && entity.getBoundingBox().intersects(area)) entities.add(entity);
+        }
     }
 
     private DetachedColumn detach(CompletableFuture<SavedColumn> read, ChunkPos column) {

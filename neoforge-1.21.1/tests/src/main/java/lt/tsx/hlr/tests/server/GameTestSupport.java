@@ -13,8 +13,10 @@ import lt.tsx.hlr.render.PictureViews;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -63,6 +65,14 @@ final class GameTestSupport {
         blockEntity.loadWithComponents(saved, level.registryAccess());
         BlockState state = level.getBlockState(pos);
         level.sendBlockUpdated(pos, state, state, Block.UPDATE_ALL);
+    }
+
+    static void assertNotLoaded(GameTestHelper helper, ChunkPos chunk) {
+        ServerLevel level = helper.getLevel();
+        ChunkMap chunks = level.getChunkSource().chunkMap;
+        helper.assertTrue(chunks.getVisibleChunkIfPresent(chunk.toLong()) == null, "chunk " + chunk + " is loaded");
+        helper.assertFalse(chunks.pendingUnloads.containsKey(chunk.toLong()), "chunk " + chunk + " is still unloading");
+        helper.assertFalse(level.areEntitiesLoaded(chunk.toLong()), "entities of chunk " + chunk + " are loaded");
     }
 
     static void assertFinished(GameTestHelper helper, CompletableFuture<?> work, String what) {

@@ -65,6 +65,21 @@ public final class LevelPictureGameTests {
             .thenSucceed();
     }
 
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 600)
+    public static void levelPictureFinishesWhileABlockInItKeepsChanging(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos changing = helper.absolutePos(new BlockPos(4, GameTestSupport.FLOOR_LAYER + 1, 4));
+        CameraPose pose = new CameraPose(changing.getX() + 0.5, changing.getY() + 3, changing.getZ() + 0.5, 0.0F, 90.0F);
+        AtomicReference<CompletableFuture<Image>> picture = new AtomicReference<>();
+        helper.onEachTick(() -> level.setBlockAndUpdate(
+            changing, (level.getGameTime() % 2 == 0 ? Blocks.RED_CONCRETE : Blocks.BLUE_CONCRETE).defaultBlockState()
+        ));
+        helper.startSequence()
+            .thenExecute(() -> picture.set(GameTestSupport.pictureOf(level, pose, 96, 54)))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, picture.get(), "picture of a changing block"))
+            .thenSucceed();
+    }
+
     @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
     public static void levelPictureShowsFishingLine(GameTestHelper helper) {
         ServerPlayer angler = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.nameUUIDFromBytes(new byte[] {8}), "gt_fishing"));

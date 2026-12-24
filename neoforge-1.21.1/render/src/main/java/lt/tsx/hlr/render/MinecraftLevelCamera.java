@@ -60,6 +60,7 @@ public final class MinecraftLevelCamera implements LevelCamera {
 
     private static final class PendingFrame {
         private final CameraPose pose;
+        private final long requestedAt = SectionMeshes.nextVersion();
         private final CompletableFuture<RenderedFrame> frame = new CompletableFuture<>();
         private boolean drawRequested;
 
@@ -185,7 +186,8 @@ public final class MinecraftLevelCamera implements LevelCamera {
             if (!level.isClientSide()) streamParticles.tick(view.columns(), pose, options.distanceInChunks());
         }
         for (PendingFrame pending : framesBeingCopiedFor) {
-            if (view.isReadyFor(new Viewpoint(pending.pose, width, height, options, false, true), awaitedColumns)) requestDraw(pending);
+            Viewpoint viewpoint = new Viewpoint(pending.pose, width, height, options, false, true);
+            if (view.isReadyFor(viewpoint, pending.requestedAt, awaitedColumns)) requestDraw(pending);
         }
     }
 
@@ -215,7 +217,8 @@ public final class MinecraftLevelCamera implements LevelCamera {
         try {
             SectionMeshes meshes = view.meshes(options.smoothLighting());
             meshes.uploadAll();
-            if (draw(pending.pose, lighting, sky, particles, entities, meshes, pending.frame::complete)) renderer.deliverFinishedFrames(true);
+            boolean drawn = view.columns().readFromAnotherThread(() -> draw(pending.pose, lighting, sky, particles, entities, meshes, pending.frame::complete));
+            if (drawn) renderer.deliverFinishedFrames(true);
             else if (entities != null) entities.close();
         } catch (RuntimeException e) {
             pending.frame.completeExceptionally(e);
@@ -278,7 +281,8 @@ public final class MinecraftLevelCamera implements LevelCamera {
         if (lighting == null || sky == null || meshes == null) return;
         ViewParticles particles = level.isClientSide() ? ViewParticles.CLIENT : streamParticles;
         EntityMeshes entities = streamEntities.getAndSet(null);
-        if (!draw(pose, lighting, sky, particles, entities, meshes, frames) && entities != null) entities.close();
+        boolean drawn = view.columns().readFromAnotherThread(() -> draw(pose, lighting, sky, particles, entities, meshes, frames));
+        if (!drawn && entities != null) entities.close();
     }
 
     private @Nullable LevelCameraRenderer renderer() {

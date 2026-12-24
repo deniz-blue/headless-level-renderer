@@ -1,7 +1,10 @@
 package lt.tsx.hlr.tests.server;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import lt.tsx.hlr.api.CameraPose;
 import lt.tsx.hlr.api.Image;
 import lt.tsx.hlr.render.HeadlessLevelRenderer;
@@ -16,11 +19,14 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 @PrefixGameTestTemplate(false)
@@ -38,6 +44,9 @@ public final class CreateGameTests {
     private static final int MINIMUM_RED_PIXELS_OF_TURNED_BLOCK = 50;
     private static final int MINIMUM_RED_PIXELS_OF_COPYCAT = 50;
     private static final int MINIMUM_RED_PIXELS_OF_LAVA = 50;
+    private static final ResourceLocation MECHANICAL_PUMP = ResourceLocation.fromNamespaceAndPath("create", "mechanical_pump");
+    private static final ResourceLocation FLUID_TANK = ResourceLocation.fromNamespaceAndPath("create", "fluid_tank");
+    private static final BlockPos PUMP_AT_EAST_EDGE = new BlockPos(910_015, 150, 8);
 
     private CreateGameTests() {
     }
@@ -87,6 +96,43 @@ public final class CreateGameTests {
             .thenExecute(() -> {
                 int redPixels = redPixels(picture.get().join());
                 helper.assertTrue(redPixels >= MINIMUM_RED_PIXELS_OF_TURNED_BLOCK, "the contraption is not drawn: " + redPixels + " red pixels");
+            })
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, timeoutTicks = 1200)
+    public static void pictureOfPumpFacingAnUnloadedChunkLoadsNoChunk(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ChunkPos chunk = new ChunkPos(PUMP_AT_EAST_EDGE);
+        ChunkPos faced = new ChunkPos(PUMP_AT_EAST_EDGE.east());
+        CameraPose pose = new CameraPose(PUMP_AT_EAST_EDGE.getX() + 0.5, PUMP_AT_EAST_EDGE.getY() + 3, PUMP_AT_EAST_EDGE.getZ() + 0.5, 0.0F, 90.0F);
+        List<ChunkPos> loaded = new ArrayList<>();
+        Consumer<ChunkEvent.Load> recordLoad = event -> {
+            if (event.getLevel() == level && (event.getChunk().getPos().equals(chunk) || event.getChunk().getPos().equals(faced))) loaded.add(event.getChunk().getPos());
+        };
+        AtomicReference<CompletableFuture<Image>> picture = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> {
+                level.setChunkForced(chunk.x, chunk.z, true);
+                level.getChunk(chunk.x, chunk.z);
+                level.getChunk(faced.x, faced.z);
+                level.setBlockAndUpdate(PUMP_AT_EAST_EDGE.east(), BuiltInRegistries.BLOCK.get(FLUID_TANK).defaultBlockState());
+                level.setBlockAndUpdate(PUMP_AT_EAST_EDGE, BuiltInRegistries.BLOCK.get(MECHANICAL_PUMP).defaultBlockState().setValue(BlockStateProperties.FACING, Direction.EAST));
+            })
+            .thenIdle(20)
+            .thenExecute(() -> level.setChunkForced(chunk.x, chunk.z, false))
+            .thenWaitUntil(() -> {
+                GameTestSupport.assertNotLoaded(helper, chunk);
+                GameTestSupport.assertNotLoaded(helper, faced);
+            })
+            .thenExecute(() -> {
+                NeoForge.EVENT_BUS.addListener(ChunkEvent.Load.class, recordLoad);
+                picture.set(GameTestSupport.pictureOf(level, pose, PICTURE_WIDTH, PICTURE_HEIGHT));
+            })
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, picture.get(), "picture of the pump"))
+            .thenExecute(() -> {
+                NeoForge.EVENT_BUS.unregister(recordLoad);
+                helper.assertTrue(loaded.isEmpty(), "the picture loaded " + loaded);
             })
             .thenSucceed();
     }

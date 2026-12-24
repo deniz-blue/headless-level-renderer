@@ -35,6 +35,7 @@ final class SectionMeshes {
     private static final float RESHADE_AFTER_TURN_COS = (float) Math.cos(Math.toRadians(2.0) / 2.0);
     private static final AtomicLong NEXT_VERSION = new AtomicLong();
 
+    private final ViewColumns columns;
     private final SectionCopies copies;
     private final Supplier<SubLevelPlots> plots;
     private final boolean smoothLighting;
@@ -48,6 +49,7 @@ final class SectionMeshes {
     private final Long2ObjectMap<Quaternionf> rotationShadedFor = new Long2ObjectOpenHashMap<>();
     private final Queue<QueuedSection> queue = new ConcurrentLinkedQueue<>();
     private final Map<Long, Long> unfinished = new ConcurrentHashMap<>();
+    private final Map<Long, Long> versionsMeshedFrom = new ConcurrentHashMap<>();
     private final Queue<MeshedSection> meshed = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean uploadScheduled = new AtomicBoolean();
     private final UploadedSections uploaded = new UploadedSections();
@@ -61,12 +63,17 @@ final class SectionMeshes {
             Comparator.comparing((Candidate candidate) -> !candidate.visible()).thenComparingDouble(Candidate::distanceSquared);
     }
 
-    SectionMeshes(SectionCopies copies, Supplier<SubLevelPlots> plots, boolean smoothLighting, boolean bakesPlotShade, Executor renderThread) {
+    SectionMeshes(ViewColumns columns, SectionCopies copies, Supplier<SubLevelPlots> plots, boolean smoothLighting, boolean bakesPlotShade, Executor renderThread) {
+        this.columns = columns;
         this.copies = copies;
         this.plots = plots;
         this.smoothLighting = smoothLighting;
         this.bakesPlotShade = bakesPlotShade;
         this.renderThread = renderThread;
+    }
+
+    static long nextVersion() {
+        return NEXT_VERSION.incrementAndGet();
     }
 
     UploadedSections uploaded() {
@@ -99,6 +106,7 @@ final class SectionMeshes {
         pending.removeIf((long section) -> forgotten.contains(columnOf(section)));
         outOfSight.removeIf((long section) -> forgotten.contains(columnOf(section)));
         unfinished.keySet().removeIf(section -> forgotten.contains(columnOf(section)));
+        versionsMeshedFrom.keySet().removeIf(section -> forgotten.contains(columnOf(section)));
         for (long column : forgotten) {
             for (int y = copies.minSection(); y < copies.maxSection(); y++) {
                 meshed.add(MeshedSection.empty(SectionPos.of(ChunkPos.getX(column), y, ChunkPos.getZ(column)), NEXT_VERSION.incrementAndGet()));
@@ -136,9 +144,10 @@ final class SectionMeshes {
         }
     }
 
-    boolean isUnfinishedFor(Viewpoint viewpoint) {
+    boolean isUnfinishedFor(Viewpoint viewpoint, long requestedAt) {
         SubLevelPlots plots = this.plots.get();
         for (long key : unfinished.keySet()) {
+            if (versionsMeshedFrom.getOrDefault(key, 0L) > requestedAt) continue;
             SectionPos pos = SectionPos.of(key);
             if (viewpoint.hasInRange(pos, plots) && viewpoint.mayShow(pos, plots)) return true;
         }
@@ -218,7 +227,7 @@ final class SectionMeshes {
         SubLevelPlots plots = this.plots.get();
         SubLevelPlot plot = plots.at(pos);
         Quaternionf plotRotation = plot == null || !bakesPlotShade ? null : plot.rotation();
-        SectionMeshing.mesh(copies, pos, smoothLighting, plotRotation, UploadedSections.sortingFrom(plots.eyeFor(pos, queued.eye()), pos), pack).whenComplete((results, failure) -> {
+        SectionMeshing.mesh(columns, copies, pos, smoothLighting, plotRotation, UploadedSections.sortingFrom(plots.eyeFor(pos, queued.eye()), pos), pack).whenComplete((results, failure) -> {
             if (failure != null) {
                 LOGGER.error("Meshing section {} failed", pos, failure);
                 pack.discardAll();
@@ -228,6 +237,7 @@ final class SectionMeshes {
                 meshed.add(new MeshedSection(pos, version, results, pack));
                 scheduleUpload();
             }
+            versionsMeshedFrom.merge(pos.asLong(), version, Math::max);
             if (marked != null) unfinished.remove(pos.asLong(), marked);
         });
     }
