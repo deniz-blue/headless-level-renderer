@@ -8,8 +8,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import lt.tsx.hlr.api.CameraPose;
 import lt.tsx.hlr.api.Image;
 import lt.tsx.hlr.render.HeadlessLevelRenderer;
@@ -30,6 +34,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.SkullBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -138,6 +143,41 @@ public final class LevelPictureGameTests {
                 after.set(GameTestSupport.pictureOf(level, pose, 96, 54));
             })
             .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, after.get(), "picture after the failing task"))
+            .thenSucceed();
+    }
+
+    @GameTest(templateNamespace = HeadlessLevelRenderer.MOD_ID, template = GameTestSupport.FLOOR_STRUCTURE, batch = "broken_mid_picture", timeoutTicks = 600)
+    public static void levelPictureLeavesOutABlockEntityBrokenWhileItIsBeingDrawn(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos middle = helper.absolutePos(new BlockPos(4, GameTestSupport.FLOOR_LAYER + 1, 4));
+        List<BlockPos> chests = List.of(middle.west(2), middle.east(2));
+        chests.forEach(chest -> level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState()));
+        CameraPose above = new CameraPose(middle.getX() + 0.5, middle.getY() + 3, middle.getZ() + 0.5, 0.0F, 90.0F);
+        List<BlockPos> drawn = new CopyOnWriteArrayList<>();
+        AtomicBoolean drewARemovedChest = new AtomicBoolean();
+        AtomicReference<Runnable> restore = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Image>> picture = new AtomicReference<>();
+        helper.startSequence()
+            .thenExecute(() -> picture.set(GameTestSupport.pictureOf(level, above, 96, 54)))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, picture.get(), "picture before the renderer is replaced"))
+            .thenExecute(() -> {
+                restore.set(SwappedBlockEntityRenderer.install(BlockEntityType.CHEST, original -> (chest, partialTick, pose, buffers, light, overlay) -> {
+                    if (chests.contains(chest.getBlockPos())) {
+                        drawn.add(chest.getBlockPos());
+                        if (chest.isRemoved()) drewARemovedChest.set(true);
+                        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(15));
+                    }
+                    original.render(chest, partialTick, pose, buffers, light, overlay);
+                }));
+                picture.set(GameTestSupport.pictureOf(level, above, 96, 54));
+            })
+            .thenWaitUntil(() -> helper.assertFalse(drawn.isEmpty(), "no chest has been drawn yet"))
+            .thenExecute(() -> level.removeBlock(chests.get(1 - chests.indexOf(drawn.getFirst())), false))
+            .thenWaitUntil(() -> GameTestSupport.assertFinished(helper, picture.get(), "picture with a chest broken halfway"))
+            .thenExecute(() -> {
+                restore.get().run();
+                helper.assertFalse(drewARemovedChest.get(), "a broken chest was drawn");
+            })
             .thenSucceed();
     }
 

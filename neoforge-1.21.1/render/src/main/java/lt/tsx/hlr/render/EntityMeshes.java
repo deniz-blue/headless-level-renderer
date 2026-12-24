@@ -30,6 +30,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -218,8 +219,14 @@ record EntityMeshes(Vec3 camera, List<Mesh> meshes) implements AutoCloseable {
             }
         }
 
-        private void draw(BlockEntity blockEntity, BlockEntityRenderDispatcher blockEntityRenderers, DispatcherCamera dispatcherCamera) {
-            if (FAILED_BLOCK_ENTITIES.contains(blockEntity)) return;
+        private @Nullable BlockEntity blockEntityNowAt(BlockPos pos) {
+            LevelChunk chunk = columns.chunk(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
+            return chunk == null ? null : chunk.getBlockEntities().get(pos);
+        }
+
+        private void draw(BlockEntity found, BlockEntityRenderDispatcher blockEntityRenderers, DispatcherCamera dispatcherCamera) {
+            BlockEntity blockEntity = found.isRemoved() ? blockEntityNowAt(found.getBlockPos()) : found;
+            if (blockEntity == null || FAILED_BLOCK_ENTITIES.contains(blockEntity)) return;
             var renderer = blockEntityRenderers.getRenderer(blockEntity);
             if (renderer == null) return;
             BlockPos pos = blockEntity.getBlockPos();
