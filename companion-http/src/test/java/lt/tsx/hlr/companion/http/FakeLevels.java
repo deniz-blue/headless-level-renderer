@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import lt.tsx.hlr.api.CameraPose;
@@ -23,6 +24,8 @@ final class FakeLevels {
     final List<String> names = new ArrayList<>(List.of("alpha"));
     final List<Taken> taken = new ArrayList<>();
     int closedViews;
+    final CountDownLatch slowPictureStarted = new CountDownLatch(1);
+    final CompletableFuture<RenderedFrame> slowFrame = new CompletableFuture<>();
 
     final ViewableLevels levels = new ViewableLevels() {
         @Override
@@ -78,7 +81,9 @@ final class FakeLevels {
         @Override
         public LevelCamera createCamera(CameraPose pose, int width, int height, LevelViewOptions options) {
             taken.add(new Taken(Optional.of(pose), width, height, options));
-            return new FakeCamera(id, width, height);
+            if (!id.equals("slow")) return new FakeCamera(id, width, height, Optional.empty());
+            slowPictureStarted.countDown();
+            return new FakeCamera(id, width, height, Optional.of(slowFrame));
         }
 
         @Override
@@ -93,9 +98,10 @@ final class FakeLevels {
         }
     }
 
-    record FakeCamera(String id, int width, int height) implements LevelCamera {
+    record FakeCamera(String id, int width, int height, Optional<CompletableFuture<RenderedFrame>> slow) implements LevelCamera {
         @Override
         public CompletableFuture<RenderedFrame> render() {
+            if (slow.isPresent()) return slow.get();
             if (id.equals("broken")) return CompletableFuture.failedFuture(new IllegalStateException("internal detail"));
             return CompletableFuture.completedFuture(new RenderedFrame(new Image(width, height, new byte[width * height * 4])));
         }

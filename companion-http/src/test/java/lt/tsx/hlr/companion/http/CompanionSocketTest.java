@@ -7,12 +7,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.net.UnixDomainSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.channels.SocketChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import lt.tsx.hlr.api.CameraPose;
+import lt.tsx.hlr.api.Image;
 import lt.tsx.hlr.api.LevelViewOptions;
+import lt.tsx.hlr.api.RenderedFrame;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,6 +82,19 @@ class CompanionSocketTest {
         assertEquals(200, get("/").status());
         assertTrue(Files.notExists(folder.resolve(CompanionEndpoint.TOKEN_FILE)));
         assertTrue(Files.notExists(folder.resolve(CompanionEndpoint.PORT_FILE)));
+    }
+
+    @Test
+    void aCallerThatGoesAwayMidPictureLeavesTheNextPictureWorking() throws Exception {
+        fake.names.add("slow");
+        try (SocketChannel caller = SocketChannel.open(address)) {
+            caller.write(ByteBuffer.wrap(RawHttp.get("/picture?session=slow&" + POSE).getBytes(StandardCharsets.ISO_8859_1)));
+            assertTrue(fake.slowPictureStarted.await(5, TimeUnit.SECONDS));
+        }
+        assertEquals(200, get("/picture?session=alpha&" + POSE).status());
+        fake.slowFrame.complete(new RenderedFrame(new Image(1, 1, new byte[4])));
+        assertEquals(2, fake.closedViews);
+        assertEquals(200, get("/picture?session=alpha&" + POSE).status());
     }
 
     @Test
