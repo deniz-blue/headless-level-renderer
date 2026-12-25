@@ -94,9 +94,12 @@ Answers `image/png`, with `X-Image-Size: WIDTHxHEIGHT`.
   - the periodic collection costs idle CPU: about 100 to 140 ms per second with the 5000 ms interval, 70 with 10000 and 54 with 30000, against 30 to 55 without; 10000 gave back nearly as much as 5000
 - a NeoForge 1.21.1 server loads the client's models and textures for its first picture, and drops them after 5 minutes without one
   - `-Dhlr.releaseAfterSeconds=N` changes the 300, and 0 keeps them
-  - dropping them also shrinks the heap with one full collection and trims glibc's arenas; with a pack of 85 mods that took 0.25 s and left the process as small as before the first picture
+  - a load ends with a trim of glibc's arenas; once no view is open and nobody is online, one full collection shrinks the heap, which stops the server for about a second
+  - dropping them does the same collection and trim; with a pack of 85 mods that took 0.25 s and left the process as small as before the first picture
   - the picture after that loads them again, 5 to 7 s with that pack, and is byte for byte what it was
-  - with that pack, between those two points the process was 0.8 to 0.9 GB larger, of which about 0.3 GB is live heap and 0.3 GB native memory; the rest is free heap the collector keeps committed
+  - with a pack of 87 mods, four cores and `-Xmx4G`, the first picture made the process about 1 GB larger while it was made; a minute later, with nobody online, it was within 0.3 GB of its size before the picture
+  - of that 1 GB about 0.6 GB is Java heap, less than half of it live, and the rest is native memory of the software renderer: its textures, its compiler and freed memory glibc had not returned
+  - `-XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30` on the server lowered the peak with that pack from 4.1 to 3.5 GB, with about 60 % more collections, none of them longer
 
 | status | |
 | --- | --- |
