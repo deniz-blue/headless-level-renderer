@@ -236,24 +236,24 @@ public final class MinecraftLevelView implements LevelView {
 
     private LongList copyNewColumns() {
         LongList awaited = new LongArrayList();
-        boolean outOfTime = false;
-        long copyStart = System.nanoTime();
+        long nanosSpentCopying = 0;
         for (int i = 0; i < neededColumnsNearestFirst.size(); i++) {
             long key = neededColumnsNearestFirst.getLong(i);
             if (copiedColumns.contains(key)) continue;
             ChunkPos column = ChunkPos.unpack(key);
-            outOfTime = outOfTime || System.nanoTime() - copyStart > COPY_BUDGET_NANOS_PER_TICK;
-            if (outOfTime) {
+            if (nanosSpentCopying > COPY_BUDGET_NANOS_PER_TICK) {
                 awaited.add(key);
                 continue;
             }
-            if (!columns.copy(copies, column)) {
+            long copyStart = System.nanoTime();
+            if (columns.copy(copies, column)) {
+                copiedColumns.add(key);
+                columnsCopiedThisTick.add(key);
+                meshesBySmoothLighting.values().forEach(meshes -> meshes.columnCopied(key));
+            } else {
                 awaited.add(key);
-                continue;
             }
-            copiedColumns.add(key);
-            columnsCopiedThisTick.add(key);
-            meshesBySmoothLighting.values().forEach(meshes -> meshes.columnCopied(key));
+            nanosSpentCopying += System.nanoTime() - copyStart;
         }
         return awaited;
     }

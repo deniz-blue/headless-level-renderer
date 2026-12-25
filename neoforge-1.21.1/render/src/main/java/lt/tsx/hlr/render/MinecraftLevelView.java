@@ -255,24 +255,24 @@ public final class MinecraftLevelView implements LevelView {
 
     private LongList copyColumns() {
         LongList awaited = new LongArrayList();
-        boolean outOfTime = false;
-        long copyStart = System.nanoTime();
+        long nanosSpentCopying = 0;
         for (int i = 0; i < neededColumnsNearestFirst.size(); i++) {
             long key = neededColumnsNearestFirst.getLong(i);
             if (columnsCopiedAt.containsKey(key) && (plots.at(key) != null || !columns.isOutdated(key))) continue;
             ChunkPos column = new ChunkPos(key);
-            outOfTime = outOfTime || System.nanoTime() - copyStart > COPY_BUDGET_NANOS_PER_TICK;
-            if (outOfTime) {
+            if (nanosSpentCopying > COPY_BUDGET_NANOS_PER_TICK) {
                 awaited.add(column.toLong());
                 continue;
             }
-            if (!columns.copy(copies, column)) {
-                if (!level.isClientSide()) awaited.add(column.toLong());
-                continue;
+            long copyStart = System.nanoTime();
+            if (columns.copy(copies, column)) {
+                columnsCopiedAt.put(column.toLong(), SectionMeshes.nextVersion());
+                columnsCopiedThisTick.add(column.toLong());
+                meshesBySmoothLighting.values().forEach(meshes -> meshes.columnCopied(column.toLong()));
+            } else if (!level.isClientSide()) {
+                awaited.add(column.toLong());
             }
-            columnsCopiedAt.put(column.toLong(), SectionMeshes.nextVersion());
-            columnsCopiedThisTick.add(column.toLong());
-            meshesBySmoothLighting.values().forEach(meshes -> meshes.columnCopied(column.toLong()));
+            nanosSpentCopying += System.nanoTime() - copyStart;
         }
         return awaited;
     }
