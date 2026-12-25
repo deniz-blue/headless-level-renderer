@@ -16,6 +16,8 @@ The companion jar carries the library jar, so nothing else needs installing besi
 
 Drawing needs Linux with Mesa EGL.
 
+LWJGL's native libraries are extracted into `hlr-minecraft-client/lwjgl-natives` in the game folder, so a `/tmp` mounted `noexec` does not matter. `-Dorg.lwjgl.system.SharedLibraryExtractPath=FOLDER` puts them elsewhere.
+
 - Fabric 26.3: a stock server draws
   - put Fabric API and the companion jar or the library jar in `mods`
   - the first start downloads the game's client jar and LWJGL from Mojang into `hlr-minecraft-client` in the game folder, 78 MB

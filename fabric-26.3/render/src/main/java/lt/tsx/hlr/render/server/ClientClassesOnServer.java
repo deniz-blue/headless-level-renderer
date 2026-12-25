@@ -30,6 +30,7 @@ public final class ClientClassesOnServer implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) {
         FabricLoader loader = FabricLoader.getInstance();
         if (loader.getEnvironmentType() != EnvType.SERVER) return;
+        extractLwjglNativesInto(loader.getGameDir());
         FabricLauncher launcher = FabricLauncherBase.getLauncher();
         if (launcher.getResourceAsStream(CLIENT_MAIN_CLASS) != null) return;
         String version = loader.getModContainer("minecraft").orElseThrow().getMetadata().getVersion().getFriendlyString();
@@ -43,6 +44,12 @@ public final class ClientClassesOnServer implements IMixinConfigPlugin {
         } catch (IOException e) {
             LOGGER.error("Could not fetch the Minecraft {} client classes into {}; pictures will fail", version, cache, e);
         }
+    }
+
+    // LWJGL reads this once, when its Configuration class loads, and by default extracts under /tmp, which may be mounted noexec. Vanilla's system report warns about a named folder that does not exist.
+    private static void extractLwjglNativesInto(Path gameDirectory) {
+        Path natives = gameDirectory.resolve("hlr-minecraft-client").resolve("lwjgl-natives").toAbsolutePath();
+        if (System.getProperties().putIfAbsent("org.lwjgl.system.SharedLibraryExtractPath", natives.toString()) == null) natives.toFile().mkdirs();
     }
 
     @Override
