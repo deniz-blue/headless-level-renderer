@@ -22,6 +22,14 @@ public final class FreedMemory {
         }
     }
 
+    public static void returnNativeHeapToOperatingSystem() {
+        try {
+            trimNativeHeap();
+        } catch (JMException | RuntimeException | LinkageError e) {
+            LOGGER.warn("This Java runtime did not give freed memory back to the system: {}", e.toString());
+        }
+    }
+
     // G1 only uncommits heap on a collection that leaves more of it free than MaxHeapFreeRatio, 70 % unless set.
     private static void collectIntoSmallerHeap() {
         HotSpotDiagnosticMXBean hotSpot = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class);

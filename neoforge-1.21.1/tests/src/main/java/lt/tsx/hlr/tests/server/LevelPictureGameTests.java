@@ -105,6 +105,12 @@ public final class LevelPictureGameTests {
                 helper.assertTrue(fullCollections() == collectionsBefore.get(), "the server was stopped for a collection while a player was online");
             })
             .thenWaitUntil(() -> helper.assertTrue(fullCollections() > collectionsBefore.get(), "the memory was not given back once nobody was online"))
+            .thenExecute(() -> {
+                collectionsBefore.set(fullCollections());
+                picture.set(GameTestSupport.pictureOf(level, pose, 64, 36));
+            })
+            .thenWaitUntil(() -> helper.assertTrue(fullCollections() > collectionsBefore.get(), "the memory that loading again took was not given back"))
+            .thenExecute(() -> helper.assertTrue(picture.get().isDone(), "the server was stopped for a collection while a view was open"))
             .thenSucceed();
     }
 

@@ -53,9 +53,9 @@ public final class LevelViews {
     }
 
     private static void loadOrReleaseModelsAndTextures() {
+        if (serverRenderThread.takeFinishedLoad()) freedMemoryAwaitsReturn = true;
         if (hasOpenServerViews()) {
             lastServerViewNanos = System.nanoTime();
-            freedMemoryAwaitsReturn = false;
             serverRenderThread.loadModelsAndTexturesIfReleased();
         } else if (UNUSED_NANOS_BEFORE_RELEASING_MODELS > 0 && System.nanoTime() - lastServerViewNanos > UNUSED_NANOS_BEFORE_RELEASING_MODELS) {
             releaseUnusedModelsAndTextures();
@@ -72,7 +72,7 @@ public final class LevelViews {
 
     // Giving memory back takes a full garbage collection, which stops the whole server for most of a second.
     private static void returnFreedMemoryIfNobodyIsOnline() {
-        if (!freedMemoryAwaitsReturn || ServerLifecycleHooks.getCurrentServer().getPlayerCount() > 0) return;
+        if (!freedMemoryAwaitsReturn || hasOpenServerViews() || ServerLifecycleHooks.getCurrentServer().getPlayerCount() > 0) return;
         freedMemoryAwaitsReturn = false;
         serverRenderThread.execute(FreedMemory::returnToOperatingSystem);
     }

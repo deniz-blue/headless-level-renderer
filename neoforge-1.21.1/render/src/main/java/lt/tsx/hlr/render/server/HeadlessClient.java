@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.authlib.minecraft.MinecraftSessionService;
 import com.mojang.logging.LogUtils;
+import lt.tsx.hlr.render.FreedMemory;
 import lt.tsx.hlr.render.UnsafeAllocation;
 import lt.tsx.hlr.render.QuadVertexSharing;
 import lt.tsx.hlr.render.SurfacelessGlContext;
@@ -21,6 +22,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.Util;
 import net.minecraft.client.CommandHistory;
 import net.minecraft.client.Minecraft;
@@ -72,6 +74,7 @@ public final class HeadlessClient implements Executor {
     private static final Logger LOGGER = LogUtils.getLogger();
     private final BlockingQueue<Runnable> tasks = new LinkedBlockingQueue<>();
     private final CompletableFuture<Void> started = new CompletableFuture<>();
+    private final AtomicBoolean finishedLoad = new AtomicBoolean();
     private volatile ModelsAndTextures modelsAndTextures = ModelsAndTextures.LOADED;
     private volatile @Nullable Throwable reloadFailure;
     private ReloadableResourceManager resources;
@@ -236,6 +239,10 @@ public final class HeadlessClient implements Executor {
         }
     }
 
+    public boolean takeFinishedLoad() {
+        return finishedLoad.getAndSet(false);
+    }
+
     private void loadModelsAndTextures() {
         QuadVertexSharing.start();
         try {
@@ -243,6 +250,8 @@ public final class HeadlessClient implements Executor {
         } finally {
             QuadVertexSharing.stop();
         }
+        FreedMemory.returnNativeHeapToOperatingSystem();
+        finishedLoad.set(true);
     }
 
     private void reload(PreparableReloadListener listener) {
